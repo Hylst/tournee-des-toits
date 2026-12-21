@@ -1,0 +1,33 @@
+# À propos de La Tournée des Toits
+
+**La Tournée des Toits** est un jeu d'arcade 3D de livraison et de drift sur les toits, développé par **Geoffroy Streit** (alias **Hylst**).
+
+## Le jeu
+
+Le Père Noël pilote un traîneau à réaction sur les toits d'une ville enneigée. En 60 secondes, il faut livrer les cadeaux dans les cheminées, éteindre les conduits en feu à la boule de neige, enchaîner les drifts, les sauts, les tonneaux et les grinds sur les guirlandes pour faire monter le combo. Le record local et le réglage du son sont conservés dans le navigateur.
+
+Le jeu se joue au clavier et à la souris sur ordinateur, et avec des commandes tactiles à l'écran sur mobile et tablette. Une panne de WebGL affiche un message clair au lieu d'une page blanche.
+
+## Le créateur
+
+- Développeur d'applications, ancien graphiste et compositeur
+- Adepte de rétrocomputing et de démoscène
+- Créateur de la plateforme [Hylst.Games](https://games.hylst.fr/)
+
+## Stack technique
+
+- React 19, TypeScript 5.9 et Three.js 0.187
+- Vite 7 avec `vite-plugin-singlefile` et minification Terser
+- Tailwind CSS 4 pour la remise à zéro et les styles de base, complété par une feuille CSS dédiée
+- Audio 100 % Web Audio API, sans fichier son
+- Graphismes 3D 100 % procéduraux, sans image externe
+- Tests Vitest et Playwright, audit axe-core, CI GitHub Actions
+
+## Transparence
+
+Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et sons générés par IA.
+
+## Contact
+
+- Email : geoffroy.streit@ik.me
+- Site : [games.hylst.fr](https://games.hylst.fr/)

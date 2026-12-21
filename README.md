@@ -1,0 +1,82 @@
+# La Tournée des Toits
+
+**Drift sur neige et livraisons du Père Noël sur les toits.**
+
+Joue sur : [games.hylst.fr/tournee-des-toits/](https://games.hylst.fr/tournee-des-toits/)
+
+Un traîneau à réaction, des toits enneigés et 60 secondes pour livrer les cadeaux du Père Noël. Drift sur trois paliers, saut, tonneaux aériens, grind sur les guirlandes, cadeaux verrouillés sur les cheminées, boules de neige pour éteindre les conduits en feu, et un grappin magique en filet de sécurité.
+
+## Comment jouer
+
+- 60 secondes au compteur. Chaque livraison ajoute du temps et des points.
+- Les cheminées classiques attendent un cadeau, les dorées un cadeau VIP, les en feu d'abord une boule de neige, les géantes deux cadeaux en moins de 4 secondes.
+- Les cadeaux et les boules de neige visent automatiquement la cheminée verrouillée dans le cône de portée. Au clavier, la souris permet aussi de viser librement.
+- Le drift se déclenche en tournant avec Shift (ou le bouton Drift) : trois paliers, puis un boost au relâchement.
+- Un saut sur une guirlande déclenche le grind : points continus et turbo.
+- En cas de chute, le grappin magique ramène le traîneau sur le toit suivant : moins 4 secondes et combo remis à 1.
+- Le combo monte jusqu'à x12. À partir de x8, le mode Féerie double les points et accélère la musique.
+- Le record local est conservé dans le navigateur, avec le réglage du son.
+
+## Contrôles
+
+| Action | Clavier et souris | Tactile |
+| --- | --- | --- |
+| Piloter | ZQSD, WASD ou flèches | boutons Gauche et Droite |
+| Accélérer | W, Z ou flèche haut | maintenir Accélérer |
+| Freiner | S ou flèche bas | maintenir Freiner |
+| Drift et tonneau | maintenir Shift en tournant | maintenir Drift en tournant |
+| Sauter | Espace | Sauter |
+| Lancer un cadeau | E, clic gauche ou Entrée | Cadeau |
+| Lancer une boule de neige | F ou clic droit | Neige |
+| Couper le son | M ou bouton son | bouton Couper le son |
+| Relancer | R ou bouton Relancer | bouton Relancer |
+
+Sur ordinateur, la souris déplace le réticule de visée libre quand la souris a bougé dans les 4 dernières secondes. Les commandes tactiles apparaissent sur petit écran ou pointeur grossier.
+
+## Structure
+
+```
+tournee-des-toits-game-development/
+├── index.html               # Page unique, SEO et polices système
+├── package.json
+├── vite.config.ts           # base /tournee-des-toits/, single-file et Terser
+├── playwright.config.ts
+├── vitest.config.mts
+├── public/                  # favicon, icône Apple, icon.webp, og-image.png
+├── src/
+│   ├── App.tsx              # Monte le moteur et le repli WebGL
+│   ├── main.tsx
+│   ├── index.css            # HUD, écrans, commandes tactiles et mouvement réduit
+│   └── game/
+│       ├── core.ts          # Constantes, RNG déterministe, Pool, types du monde
+│       ├── save.ts          # Sauvegarde version 1 (record et son)
+│       ├── SleighPhysicsEngine.ts
+│       ├── BallisticsAndChimneys.ts
+│       ├── VerticalCityGenerator.ts
+│       ├── CityViews.ts
+│       ├── SleighModel.ts
+│       ├── Atmosphere.ts
+│       ├── VFXAndCameraRig.ts
+│       ├── ProceduralAudioSynth.ts
+│       ├── UIManager.ts
+│       └── GameEngine.ts
+├── e2e/                     # Tests Playwright (jeu, tactile, accessibilité axe-core)
+└── .github/workflows/ci.yml
+```
+
+## Développement
+
+```bash
+npm ci
+npm run dev        # serveur Vite local
+npm run typecheck
+npm test           # Vitest
+npm run build      # build single-file dans dist/
+npx playwright test  # nécessite Chromium (npx playwright install chromium)
+```
+
+Le build final tient dans un seul fichier `dist/index.html` d'environ 928 Ko (251 Ko gzip), avec les quatre fichiers publics copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
+
+## Crédits
+
+Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et sons générés par IA. Code sous licence AGPL-3.0-or-later.

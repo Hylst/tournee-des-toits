@@ -1,0 +1,1077 @@
+// ============================================================================
+//  GameEngine : boucle principale (pas fixe accumulé), machine d'états, score / combo / fever,
+//  difficulté adaptative. États : TITLE_ORBIT → COUNTDOWN → PLAYING ⇄ HITSTOP → TIME_OVER
+// ============================================================================
+import * as THREE from 'three';
+import { FIXED_DELTA, clamp, damp, lerp, v3, type GameStateName, type SleighInput, type Vec3 } from './core';
+import { SleighPhysicsEngine, type PhysEvent, type SleighState } from './SleighPhysicsEngine';
+import { VerticalCityGenerator } from './VerticalCityGenerator';
+import { BallisticsAndChimneys, type BallisticEvent } from './BallisticsAndChimneys';
+import { VFXAndCameraRig } from './VFXAndCameraRig';
+import { ProceduralAudioSynth } from './ProceduralAudioSynth';
+import { UIManager, rankFor, type HudState, type RadarBlip, type TouchAction } from './UIManager';
+import { Atmosphere, buildEnvironmentMap } from './Atmosphere';
+import { SleighModel } from './SleighModel';
+import { readSave, writeSave, type SaveData } from './save';
+
+const START_Z = -4;
+const RUN_TIME = 60;
+const TIER_TINT = [0xcfe6ff, 0x6ab4ff, 0xffa040, 0xc890ff];
+
+export class GameEngine {
+  state: GameStateName = 'TITLE_ORBIT';
+
+  private renderer!: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private atmosphere!: Atmosphere;
+  private city!: VerticalCityGenerator;
+  private physics = new SleighPhysicsEngine();
+  private model!: SleighModel;
+  private ballistics!: BallisticsAndChimneys;
+  private vfx!: VFXAndCameraRig;
+  private audio = new ProceduralAudioSynth();
+  private ui!: UIManager;
+
+  private raf = 0;
+  private lastNow = 0;
+  private time = 0;
+  private acc = 0;
+  private disposed = false;
+  private w = 1;
+  private h = 1;
+
+  // entrées
+  private keys = new Set<string>();
+  private jumpQ = false;
+  private giftQ = false;
+  private snowQ = false;
+  private mouseHeld = [false, false, false];
+  private mouse = new THREE.Vector2();
+  private mouseLast = -99;
+  private raycaster = new THREE.Raycaster();
+  private aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private aimVec = new THREE.Vector3();
+  private aimPt: Vec3 = v3();
+  private aimValid = false;
+
+  // partie
+  private timeLeft = RUN_TIME;
+  private score = 0;
+  private mult = 1;
+  private comboTimer = 0;
+  private fever = false;
+  private delivered = 0;
+  private bestMult = 1;
+  private grinds = 0;
+  private rolls = 0;
+  private playTime = 0;
+  private grindPopT = 0;
+  private lastBump = -9;
+  private lastWarnSec = 99;
+  private cdT = 0;
+  private cdStep = -1;
+  private goT = 0;
+  private overT = 0;
+  private hitT = 0;
+  private difficulty = 0;
+  private seedCounter = (Math.random() * 1e9) >>> 0;
+  private bestScore = 0;
+  private save: SaveData = { version: 1, best: 0, muted: false };
+  private touch = { left: false, right: false, throttle: false, brake: false, drift: false };
+  private counters = { gifts: 0, snows: 0, jumps: 0, drifts: 0 };
+
+  // scratch
+  private tmpV = new THREE.Vector3();
+  private tmpV2 = new THREE.Vector3();
+  private rescueTmp = v3();
+  private hudState: HudState;
+  private radarPool: RadarBlip[] = [];
+  private vipPool: Vec3[] = [v3(), v3(), v3()];
+  private input: SleighInput = { steer: 0, throttle: false, brake: false, drift: false, jumpPressed: false };
+  private grapTo = v3();
+  private rescueT = 0;
+
+  constructor(private container: HTMLElement) {
+    this.save = readSave();
+    this.bestScore = this.save.best;
+    this.audio.setMuted(this.save.muted);
+    this.hudState = {
+      time: RUN_TIME,
+      score: 0,
+      mult: 1,
+      comboFrac: 0,
+      fever: false,
+      delivered: 0,
+      speedKmh: 0,
+      turbo: 0,
+      drifting: false,
+      driftTier: 0,
+      driftFrac: 0,
+      boosting: false,
+      grinding: false,
+      lockPos: null,
+      lockSnow: false,
+      lockDist: 0,
+      lockLabel: '',
+      radar: [],
+      radarHeading: 0,
+      vip: [],
+    };
+    for (let i = 0; i < 80; i++) this.radarPool.push({ dx: 0, dz: 0, type: 'classic' });
+
+    this.w = container.clientWidth || window.innerWidth;
+    this.h = container.clientHeight || window.innerHeight;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setSize(this.w, this.h);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.domElement.className = 'game-canvas';
+    container.appendChild(this.renderer.domElement);
+
+    this.atmosphere = new Atmosphere(this.scene);
+    this.scene.add(this.atmosphere.group);
+    const env = buildEnvironmentMap(this.renderer);
+
+    this.city = new VerticalCityGenerator();
+    this.scene.add(this.city.group);
+    this.vfx = new VFXAndCameraRig(container, this.w / this.h);
+    this.scene.add(this.vfx.group);
+    this.model = new SleighModel(env);
+    this.scene.add(this.model.group);
+    this.ballistics = new BallisticsAndChimneys(this.city, this.vfx);
+    this.scene.add(this.ballistics.group);
+    this.vfx.resize(this.w, this.h);
+
+    this.ui = new UIManager(container, {
+      onStart: () => this.startFromTitle(),
+      onRestart: () => this.restart(),
+      onMute: () => this.toggleMute(),
+      onTouch: (action, pressed) => this.setTouch(action, pressed),
+    });
+
+    this.resetRun();
+    this.ui.setMuteIcon(this.audio.muted);
+    this.ui.showTitle(this.bestScore);
+    this.installDebug();
+
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
+    window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('contextmenu', this.onContext);
+    window.addEventListener('blur', this.onBlur);
+    window.addEventListener('resize', this.onResize);
+  }
+
+  start() {
+    this.lastNow = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  private toggleMute(): boolean {
+    const muted = this.audio.toggleMute();
+    this.save = writeSave({ ...this.save, muted });
+    return muted;
+  }
+
+  setTouch(action: TouchAction, pressed: boolean) {
+    if (action === 'jump') {
+      if (pressed && this.state === 'PLAYING') this.jumpQ = true;
+      return;
+    }
+    if (action === 'gift') {
+      if (pressed && this.state === 'PLAYING') this.giftQ = true;
+      return;
+    }
+    if (action === 'snow') {
+      if (pressed && this.state === 'PLAYING') this.snowQ = true;
+      return;
+    }
+    this.touch[action] = pressed;
+  }
+
+  /** API de test, active seulement avec ?debug dans l'URL. */
+  private installDebug() {
+    if (typeof window === 'undefined' || !window.location.search.includes('debug')) return;
+    const engine = this;
+    const api = {
+      debug: {
+        get state() {
+          return engine.state;
+        },
+        get score() {
+          return engine.score;
+        },
+        get delivered() {
+          return engine.delivered;
+        },
+        get gifts() {
+          return engine.counters.gifts;
+        },
+        get snows() {
+          return engine.counters.snows;
+        },
+        get jumps() {
+          return engine.counters.jumps;
+        },
+        get drifts() {
+          return engine.counters.drifts;
+        },
+        get speed() {
+          return engine.physics.s.speed;
+        },
+        get x() {
+          return engine.physics.s.x;
+        },
+        get z() {
+          return engine.physics.s.z;
+        },
+        get heading() {
+          return engine.physics.s.heading;
+        },
+        get timer() {
+          return engine.timeLeft;
+        },
+        get best() {
+          return engine.bestScore;
+        },
+        get muted() {
+          return engine.audio.muted;
+        },
+        get touch() {
+          return { ...engine.touch };
+        },
+        addScore(points: number) {
+          engine.addScore(Number.isFinite(points) ? points : 0, false, false);
+        },
+        endRun() {
+          if (engine.state === 'COUNTDOWN') engine.state = 'PLAYING';
+          if (engine.state === 'PLAYING' || engine.state === 'HITSTOP') engine.finishRun();
+        },
+      },
+    };
+    (window as unknown as { __tournee?: typeof api }).__tournee = api;
+  }
+
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('mousedown', this.onMouseDown);
+    window.removeEventListener('mouseup', this.onMouseUp);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    window.removeEventListener('contextmenu', this.onContext);
+    window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('resize', this.onResize);
+    this.audio.dispose();
+    this.ui.dispose();
+    this.vfx.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+
+  // ===================================================================== ENTRÉES
+  private onKeyDown = (e: KeyboardEvent) => {
+    const c = e.code;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
+    if (e.repeat) return;
+    this.keys.add(c);
+    if (c === 'KeyM') {
+      this.ui.setMuteIcon(this.toggleMute());
+      return;
+    }
+    if (this.state === 'TITLE_ORBIT') {
+      if (c === 'Enter' || c === 'Space') this.startFromTitle();
+      return;
+    }
+    if (c === 'KeyR') {
+      this.restart();
+      return;
+    }
+    if (c === 'Space') this.jumpQ = true;
+    if (c === 'Enter' || c === 'KeyE') this.giftQ = true;
+    if (c === 'KeyF') this.snowQ = true;
+  };
+  private onKeyUp = (e: KeyboardEvent) => {
+    this.keys.delete(e.code);
+  };
+  private onMouseDown = (e: MouseEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    this.mouseHeld[e.button] = true;
+    if (this.state === 'TITLE_ORBIT') return;
+    if (e.button === 0) this.giftQ = true;
+    if (e.button === 2) this.snowQ = true;
+  };
+  private onMouseUp = (e: MouseEvent) => {
+    this.mouseHeld[e.button] = false;
+  };
+  private onMouseMove = (e: MouseEvent) => {
+    this.mouse.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    this.mouseLast = this.time;
+  };
+  private onContext = (e: Event) => e.preventDefault();
+  private onBlur = () => {
+    this.keys.clear();
+    this.mouseHeld = [false, false, false];
+  };
+  private onResize = () => {
+    this.w = this.container.clientWidth || window.innerWidth;
+    this.h = this.container.clientHeight || window.innerHeight;
+    this.renderer.setSize(this.w, this.h);
+    this.vfx.resize(this.w, this.h);
+  };
+
+  private readInput(): SleighInput {
+    const k = this.keys;
+    const t = this.touch;
+    const left = k.has('KeyA') || k.has('KeyQ') || k.has('ArrowLeft') || t.left;
+    const right = k.has('KeyD') || k.has('ArrowRight') || t.right;
+    const inp = this.input;
+    inp.steer = (right ? 1 : 0) - (left ? 1 : 0);
+    inp.throttle = k.has('KeyW') || k.has('KeyZ') || k.has('ArrowUp') || t.throttle;
+    inp.brake = k.has('KeyS') || k.has('ArrowDown') || t.brake;
+    inp.drift = k.has('ShiftLeft') || k.has('ShiftRight') || t.drift;
+    inp.jumpPressed = this.jumpQ;
+    return inp;
+  }
+
+  // ===================================================================== ÉTATS
+  private startFromTitle() {
+    if (this.state !== 'TITLE_ORBIT') return;
+    this.audio.init();
+    this.audio.startMusic();
+    this.ui.showHud();
+    this.beginCountdown();
+  }
+
+  private restart() {
+    if (this.state === 'TITLE_ORBIT') return;
+    this.audio.init();
+    this.audio.startMusic();
+    this.ui.hideResults();
+    this.ui.showHud();
+    this.beginCountdown();
+  }
+
+  private resetRun() {
+    this.seedCounter = (this.seedCounter * 1664525 + 1013904223) >>> 0;
+    this.city.difficulty = 0;
+    this.city.reset(this.seedCounter);
+    this.physics.reset(0, 0, START_Z);
+    this.physics.place(0, 0, START_Z, 0);
+    this.ballistics.reset();
+    this.timeLeft = RUN_TIME;
+    this.score = 0;
+    this.mult = 1;
+    this.comboTimer = 0;
+    this.fever = false;
+    this.delivered = 0;
+    this.bestMult = 1;
+    this.grinds = 0;
+    this.rolls = 0;
+    this.playTime = 0;
+    this.difficulty = 0;
+    this.acc = 0;
+    this.jumpQ = this.giftQ = this.snowQ = false;
+    this.counters = { gifts: 0, snows: 0, jumps: 0, drifts: 0 };
+    this.vfx.grapple(false);
+    this.rescueT = 0;
+    this.audio.setFever(false);
+    this.audio.setGrind(false);
+  }
+
+  private beginCountdown() {
+    this.resetRun();
+    this.state = 'COUNTDOWN';
+    this.cdT = 0;
+    this.cdStep = -1;
+    this.goT = 0;
+  }
+
+  private beginPlaying() {
+    this.state = 'PLAYING';
+    this.physics.launch(26);
+    this.physics.giveBoost(12, 1.2);
+    this.vfx.fovKick = 0.7;
+    this.goT = 0.8;
+  }
+
+  private finishRun() {
+    this.state = 'TIME_OVER';
+    this.overT = 0;
+    this.audio.timeUp();
+    this.ui.toast('TEMPS ÉCOULÉ !', 'big');
+    this.audio.setGrind(false);
+    this.audio.setDrift(0, 0);
+  }
+
+  // ===================================================================== BOUCLE
+  private frame = (now: number) => {
+    if (this.disposed) return;
+    this.raf = requestAnimationFrame(this.frame);
+    const real = Math.min(0.1, (now - this.lastNow) / 1000);
+    this.lastNow = now;
+    this.time += real;
+
+    // slow-mo / hitstop
+    let scale = 1;
+    if (this.vfx.slowmoTimer > 0) {
+      this.vfx.slowmoTimer -= real;
+      scale = this.vfx.slowmoScale;
+    }
+    if (this.vfx.hitstopRequest > 0) {
+      if (this.state === 'PLAYING') {
+        this.state = 'HITSTOP';
+        this.hitT = this.vfx.hitstopRequest;
+      }
+      this.vfx.hitstopRequest = 0;
+    }
+    if (this.state === 'HITSTOP') {
+      this.hitT -= real;
+      if (this.hitT <= 0) this.state = 'PLAYING';
+    }
+    const frozen = this.state === 'HITSTOP';
+    const simDt = frozen ? 0 : real * scale;
+
+    if (this.state === 'COUNTDOWN') this.updateCountdown(real);
+    else if (this.state === 'PLAYING' || this.state === 'TIME_OVER') {
+      this.acc += simDt;
+      let steps = 0;
+      while (this.acc >= FIXED_DELTA && steps < 6) {
+        this.simStep(FIXED_DELTA);
+        this.acc -= FIXED_DELTA;
+        steps++;
+      }
+      if (steps >= 6) this.acc = 0;
+    }
+    if (this.goT > 0) {
+      this.goT -= real;
+      if (this.goT <= 0) this.ui.setCountdown('');
+    }
+    if (this.state === 'TIME_OVER') {
+      this.overT += real;
+      if (this.overT > 1.7 && !this.resultsShown) this.showResults();
+    }
+    this.render(real, simDt, frozen);
+  };
+  private resultsShown = false;
+
+  private updateCountdown(dt: number) {
+    this.cdT += dt;
+    const step = Math.min(3, Math.floor(this.cdT / 0.75));
+    if (step !== this.cdStep) {
+      this.cdStep = step;
+      if (step < 3) {
+        this.ui.setCountdown(String(3 - step));
+        this.audio.countdown(false);
+      } else {
+        this.ui.setCountdown('GO!');
+        this.audio.countdown(true);
+        this.beginPlaying();
+      }
+    }
+    this.resultsShown = false;
+  }
+
+  private showResults() {
+    this.resultsShown = true;
+    const s = this.physics.s;
+    const rounded = Math.round(this.score);
+    const isNew = rounded > this.bestScore;
+    if (isNew) {
+      this.bestScore = rounded;
+      this.save = writeSave({ ...this.save, best: rounded });
+      this.ui.setBest(rounded);
+    }
+    this.ui.showResults(
+      { score: this.score, delivered: this.delivered, distanceKm: s.distance / 1000, bestCombo: this.bestMult, grinds: this.grinds, rolls: this.rolls, best: this.bestScore, newBest: isNew },
+      rankFor(this.score),
+    );
+  }
+
+  // ===================================================================== SIMULATION (pas fixe)
+  private simStep(dt: number) {
+    const s = this.physics.s;
+    const playing = this.state === 'PLAYING';
+    let input: SleighInput;
+    if (playing) input = this.readInput();
+    else {
+      input = this.input;
+      input.steer = 0;
+      input.throttle = false;
+      input.brake = true;
+      input.drift = false;
+      input.jumpPressed = false;
+    }
+    this.physics.step(input, this.city, dt);
+    this.jumpQ = false;
+    for (const e of this.physics.events) this.handlePhysEvent(e);
+    this.city.update(s.z);
+
+    if (playing) {
+      this.playTime += dt;
+      this.timeLeft -= dt;
+      // difficulté adaptative : pression selon la progression, clémence quand le chrono est bas
+      let d = clamp(this.playTime / 100, 0, 1);
+      if (this.timeLeft < 14) d -= 0.3;
+      else if (this.timeLeft > 40) d += 0.15;
+      this.difficulty = damp(this.difficulty, clamp(d, 0, 1), 1, dt);
+      this.city.difficulty = this.difficulty;
+
+      // combo : barre de déclin
+      if (this.mult > 1) {
+        this.comboTimer -= dt;
+        if (this.comboTimer <= 0) this.resetCombo(true);
+      }
+      // grind : points continus +50/s
+      if (s.grind) {
+        this.addScore(50 * dt, false, false);
+        this.comboTimer = Math.min(this.comboWindow(), this.comboTimer + dt * 0.8);
+        this.grindPopT -= dt;
+        if (this.grindPopT <= 0) {
+          this.grindPopT = 0.6;
+          this.popAtSleigh('GRIND +50/s', 'cyan');
+        }
+      }
+      // tirs
+      const wantGift = this.giftQ || this.mouseHeld[0] || this.keys.has('KeyE') || this.keys.has('Enter');
+      const wantSnow = this.snowQ || this.mouseHeld[2] || this.keys.has('KeyF');
+      this.giftQ = this.snowQ = false;
+      this.ballistics.updateLock(s.x, s.y, s.z, s.vx, s.vz, s.heading);
+      if (!s.rescue.active) {
+        if (wantGift) this.tryFire('gift');
+        if (wantSnow) this.tryFire('snow');
+      }
+      // alerte chrono
+      if (this.timeLeft < 10 && this.timeLeft > 0) {
+        const sec = Math.ceil(this.timeLeft);
+        if (sec !== this.lastWarnSec) {
+          this.lastWarnSec = sec;
+          this.audio.warn();
+        }
+      } else this.lastWarnSec = 99;
+      if (this.timeLeft <= 0) {
+        this.timeLeft = 0;
+        this.finishRun();
+      }
+    }
+    this.ballistics.step(dt);
+    for (const e of this.ballistics.events) this.handleBallisticEvent(e);
+    this.ballistics.events.length = 0;
+  }
+
+  private comboWindow() {
+    return Math.max(4, 7 - 0.25 * this.mult);
+  }
+
+  private resetCombo(announce: boolean) {
+    if (this.mult > 1 && announce) this.ui.toast('COMBO PERDU', 'red');
+    this.mult = 1;
+    this.comboTimer = 0;
+    this.setFever(false);
+  }
+
+  private setFever(on: boolean) {
+    if (on === this.fever) return;
+    this.fever = on;
+    this.audio.setFever(on);
+    if (on) {
+      this.audio.feverStart();
+      this.ui.toast('MODE FÉERIE !', 'pink');
+    }
+  }
+
+  private addScore(pts: number, useMult: boolean, show = true): number {
+    const v = pts * (useMult ? this.mult : 1) * (this.fever ? 2 : 1);
+    this.score += v;
+    if (show) this.ui.pulseScore();
+    return v;
+  }
+
+  private popAtSleigh(text: string, cls: string) {
+    const s = this.physics.s;
+    this.tmpV.set(s.x, s.y + 3, s.z);
+    this.ui.popup(text, cls, this.tmpV, this.vfx.camera);
+  }
+
+  private tryFire(kind: 'gift' | 'snow') {
+    const s = this.physics.s;
+    const aim = this.ballistics.lock.active ? null : this.aimValid ? this.aimPt : null;
+    if (this.ballistics.fire(kind, s.x, s.y, s.z, s.heading, aim)) {
+      if (kind === 'gift') {
+        this.counters.gifts++;
+        this.audio.whoosh();
+      } else {
+        this.counters.snows++;
+        this.audio.snowThrow();
+      }
+      this.vfx.puff(s.x, s.y + 1.8, s.z, 3, kind === 'gift' ? 0xffe9a0 : 0xffffff);
+    }
+  }
+
+  // ===================================================================== ÉVÉNEMENTS PHYSIQUE
+  private handlePhysEvent(e: PhysEvent) {
+    const s = this.physics.s;
+    const vfx = this.vfx;
+    switch (e.type) {
+      case 'jump':
+        this.counters.jumps++;
+        this.audio.jump();
+        vfx.puff(s.x, s.y + 0.3, s.z, 6, 0xdce9ff);
+        break;
+      case 'driftStart':
+        this.counters.drifts++;
+        break;
+      case 'land': {
+        const n = e.n ?? 0;
+        if (e.m === -1) {
+          this.popAtSleigh('ATTERRISSAGE RATÉ', 'red');
+          break;
+        }
+        if (n > 7) {
+          this.audio.land(n);
+          vfx.puff(s.x, s.y + 0.2, s.z, 8, 0xdce9ff);
+          vfx.shake(Math.min(0.35, n * 0.015));
+        }
+        if (e.flag) {
+          const rolls = e.m ?? 1;
+          this.rolls += rolls;
+          this.addScore(250 * rolls, false);
+          this.comboTimer = Math.min(this.comboWindow(), this.comboTimer + 1.5);
+          this.ui.toast(`STYLE AÉRIEN +${250 * rolls}`, 'cyan');
+          this.audio.barrelRoll();
+          vfx.stars(s.x, s.y + 1, s.z, 16, 9);
+          vfx.ring(s.x, s.y + 0.2, s.z, 0x00f0ff, 12);
+          vfx.fovKick = Math.max(vfx.fovKick, 0.5);
+        }
+        break;
+      }
+      case 'driftTier':
+        this.audio.tierUp(e.n ?? 1);
+        vfx.ring(s.x, s.y + 0.15, s.z, [0xffffff, 0x4aa8ff, 0xffa020, 0xc46bff][e.n ?? 1], 5, 0.4);
+        break;
+      case 'boost': {
+        const t = e.n ?? 1;
+        this.audio.boost(t);
+        vfx.fovKick = 0.6 + 0.2 * t;
+        vfx.shake(0.12 * t);
+        this.addScore(50 * t, false);
+        this.comboTimer = Math.min(this.comboWindow(), this.comboTimer + 1.2);
+        if (t >= 2) vfx.ring(s.x, s.y + 0.4, s.z, t === 3 ? 0xc46bff : 0xffa020, 14 + t * 4, 0.7);
+        if (t === 3) {
+          this.ui.toast('ULTRA-BOOST !', 'violet');
+          vfx.stars(s.x, s.y + 1, s.z, 24, 12);
+        } else this.ui.toast(t === 2 ? 'GROS BOOST !' : 'MINI-TURBO', t === 2 ? 'orange' : 'blue');
+        break;
+      }
+      case 'grindStart':
+        this.grinds++;
+        this.audio.grindStart();
+        this.audio.setGrind(true);
+        this.ui.toast('GRIND !', 'cyan');
+        this.grindPopT = 0.3;
+        vfx.stars(s.x, s.y + 1, s.z, 10, 7);
+        break;
+      case 'grindEnd':
+        this.audio.setGrind(false);
+        break;
+      case 'bump': {
+        const n = e.n ?? 0;
+        if (this.time - this.lastBump < 0.2) break;
+        this.lastBump = this.time;
+        this.audio.bump(n);
+        vfx.shake(Math.min(0.6, 0.1 + n * 0.03));
+        vfx.puff(s.x, s.y + 0.8, s.z, 5, 0xdce9ff);
+        if (n > 12 && e.obstacle?.kind !== 'chimney') {
+          vfx.hitstop(0.06);
+          vfx.debrisBurst(s.x, s.y + 0.8, s.z, 6, 0.8);
+        }
+        break;
+      }
+      case 'parapet':
+        this.audio.bump((e.n ?? 0) * 0.5);
+        vfx.shake(0.12);
+        break;
+      case 'wallHit': {
+        const n = e.n ?? 0;
+        this.audio.bump(n);
+        vfx.shake(Math.min(0.8, 0.2 + n * 0.03));
+        vfx.puff(s.x, s.y + 0.8, s.z, 8, 0xdce9ff);
+        if (n > 9) vfx.hitstop(0.06);
+        break;
+      }
+      case 'smash': {
+        const o = e.obstacle;
+        if (!o) break;
+        this.city.destroyObstacle(o);
+        this.audio.smash();
+        const col = o.kind === 'snowman' ? 0xffffff : 0xe8b33b;
+        vfx.debrisBurst(o.x, o.y + o.h * 0.4, o.z, o.kind === 'antenna' ? 5 : 10);
+        vfx.puff(o.x, o.y + 1, o.z, 6, col);
+        vfx.shake(e.flag ? 0.25 : 0.12);
+        if (e.flag) vfx.stars(o.x, o.y + 1, o.z, 8, 8);
+        this.addScore(25, false, false);
+        break;
+      }
+      case 'rampLaunch':
+        vfx.fovKick = 1;
+        this.audio.jump();
+        vfx.stars(s.x, s.y + 0.5, s.z, 14, 8);
+        vfx.shake(0.15);
+        break;
+      case 'edgeBounce':
+        this.audio.land(4);
+        vfx.puff(s.x, s.y + 0.2, s.z, 6, 0xdce9ff);
+        this.popAtSleigh('REBOND !', 'cyan');
+        break;
+      case 'fall':
+        this.startRescue();
+        break;
+      case 'rescueDone':
+        vfx.grapple(false);
+        vfx.ring(s.x, s.y + 0.3, s.z, 0xffd34d, 12, 0.6);
+        vfx.stars(s.x, s.y + 1, s.z, 14, 8);
+        this.audio.chime(0);
+        break;
+    }
+  }
+
+  /** Filet de sécurité : grappin-renne d'urgence (0,8 s, −4 s, combo remis à 1). */
+  private startRescue() {
+    const s = this.physics.s;
+    if (s.rescue.active || this.state !== 'PLAYING') return;
+    this.city.rescueTarget(s.z, this.rescueTmp);
+    this.physics.beginRescue(this.rescueTmp.x, this.rescueTmp.y, this.rescueTmp.z);
+    this.timeLeft = Math.max(0.2, this.timeLeft - 4);
+    this.resetCombo(false);
+    this.mult = 1;
+    this.ui.timePop('-4.0s', false);
+    this.ui.toast('GRAPPIN MAGIQUE !', 'gold');
+    this.audio.rescue();
+    this.vfx.shake(0.3);
+    this.audio.setGrind(false);
+  }
+
+  // ===================================================================== ÉVÉNEMENTS BALISTIQUE
+  private handleBallisticEvent(e: BallisticEvent) {
+    const vfx = this.vfx;
+    switch (e.type) {
+      case 'delivery': {
+        const c = e.chimney;
+        if (!c) break;
+        const vip = c.type === 'vip';
+        let base = vip ? 350 : 100;
+        let timeBonus = vip ? 5.0 : 2.5;
+        const pts0 = this.addScore(base, true);
+        let extra = 0;
+        if (e.double) {
+          extra = this.addScore(500, true, false);
+          timeBonus += 1.5;
+          this.ui.toast('DOUBLE LIVRAISON +500', 'pink');
+        }
+        base = pts0 + extra;
+        this.timeLeft += timeBonus;
+        this.ui.timePop('+' + timeBonus.toFixed(1) + 's', true);
+        if (vip) this.physicsAddTurbo(50);
+        else this.physicsAddTurbo(6);
+        this.delivered++;
+        this.mult = Math.min(12, this.mult + 1);
+        this.bestMult = Math.max(this.bestMult, this.mult);
+        this.comboTimer = this.comboWindow();
+        this.ui.pulseCombo();
+        if (this.mult >= 8) this.setFever(true);
+        const wp = v3(e.x, e.y + 1.5, e.z);
+        this.tmpV.set(wp.x, wp.y, wp.z);
+        this.ui.popup('+' + Math.round(pts0), vip ? 'gold' : 'white', this.tmpV, vfx.camera);
+        // VFX / audio
+        this.audio.plop();
+        this.audio.chime(Math.min(11, this.mult - 1), vip || !!e.double);
+        vfx.stars(e.x, e.y + 0.5, e.z, vip ? 46 : 14, vip ? 14 : 9);
+        vfx.puff(e.x, e.y, e.z, 6, 0xffffff);
+        vfx.ring(e.x, e.y, e.z, vip ? 0xffd34d : 0xffffff, vip ? 10 : 6, 0.5);
+        vfx.shake(vip ? 0.3 : 0.12);
+        if (vip) {
+          vfx.santaPop(e.x, e.y, e.z);
+          vfx.slowmo(0.12, 0.22);
+          vfx.fovKick = Math.max(vfx.fovKick, 0.4);
+        }
+        if (c.type === 'giant' && !e.double) this.ui.toast('2e CONDUIT ! VITE !', 'pink');
+        break;
+      }
+      case 'extinguish': {
+        const pts = this.addScore(150, true);
+        this.tmpV.set(e.x, e.y + 1.5, e.z);
+        this.ui.popup('+' + Math.round(pts) + ' ÉTEINTE !', 'cyan', this.tmpV, vfx.camera);
+        this.audio.extinguish();
+        vfx.puff(e.x, e.y, e.z, 14, 0xffffff);
+        vfx.ring(e.x, e.y, e.z, 0x70e8ff, 7, 0.45);
+        vfx.shake(0.15);
+        break;
+      }
+      case 'burned':
+        this.audio.burned();
+        this.comboTimer = Math.max(0, this.comboTimer - this.comboWindow() * 0.4);
+        this.tmpV.set(e.x, e.y + 1.5, e.z);
+        this.ui.popup('GRILLÉ ! ❄ BOULE DE NEIGE', 'red', this.tmpV, vfx.camera);
+        for (let i = 0; i < 6; i++) vfx.smoke(e.x, e.y, e.z, true, 1.2);
+        break;
+      case 'splash':
+        vfx.puff(e.x, e.y, e.z, 5, 0xffffff);
+        break;
+      case 'poof':
+        vfx.puff(e.x, e.y, e.z, 4, e.kind === 'gift' ? 0xffd060 : 0xffffff);
+        break;
+      case 'smash': {
+        const o = e.obstacle;
+        if (!o) break;
+        this.city.destroyObstacle(o);
+        this.audio.smash();
+        vfx.debrisBurst(o.x, o.y + o.h * 0.4, o.z, 10);
+        vfx.puff(o.x, o.y + 1, o.z, 6, 0xffffff);
+        this.addScore(20, false, false);
+        break;
+      }
+      case 'giantExpired':
+        this.tmpV.set(e.x, e.y + 2, e.z);
+        this.ui.popup('TROP TARD…', 'red', this.tmpV, vfx.camera);
+        break;
+    }
+  }
+
+  private physicsAddTurbo(v: number) {
+    this.physics.addTurbo(v);
+  }
+
+  // ===================================================================== RENDU
+  private computeAim(ix: number, iy: number, iz: number) {
+    this.aimValid = false;
+    if (this.time - this.mouseLast > 4) return;
+    this.raycaster.setFromCamera(this.mouse, this.vfx.camera);
+    this.aimPlane.constant = -(iy + 1.0);
+    const hit = this.raycaster.ray.intersectPlane(this.aimPlane, this.aimVec);
+    if (!hit) return;
+    const dx = hit.x - ix;
+    const dz = hit.z - iz;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.01) return;
+    const dd = clamp(d, 10, 44);
+    this.aimPt.x = ix + (dx / d) * dd;
+    this.aimPt.y = iy + 0.4;
+    this.aimPt.z = iz + (dz / d) * dd;
+    this.aimValid = true;
+  }
+
+  private render(real: number, simDt: number, frozen: boolean) {
+    const s = this.physics.s;
+    const vfx = this.vfx;
+    const alpha = this.state === 'PLAYING' || this.state === 'TIME_OVER' || this.state === 'HITSTOP' ? this.acc / FIXED_DELTA : 1;
+    const a = clamp(alpha, 0, 1);
+    const ix = lerp(s.px, s.x, a);
+    const iy = lerp(s.py, s.y, a);
+    const iz = lerp(s.pz, s.z, a);
+    const boostFrac = clamp((s.speed - 30) / 34, 0, 1);
+    const throttle = this.state === 'PLAYING' && (this.keys.has('KeyW') || this.keys.has('KeyZ') || this.keys.has('ArrowUp') || this.touch.throttle);
+
+    // modèle
+    this.model.update(real, this.time, a, s, throttle, s.steerSm, boostFrac);
+
+    // caméra
+    if (this.state === 'TITLE_ORBIT') {
+      vfx.orbit(real, s.x, s.y, s.z, this.time);
+    } else if (frozen) {
+      vfx.shakeOnly(real);
+    } else {
+      vfx.chase(
+        real,
+        {
+          x: ix,
+          y: iy,
+          z: iz,
+          heading: lerp(s.prevHeading, s.heading, a),
+          vx: s.vx,
+          vz: s.vz,
+          speed: s.speed,
+          drifting: s.drifting,
+          driftDir: s.driftDir,
+          boost: boostFrac,
+          airborne: !s.grounded && !s.grind,
+        },
+        this.time,
+      );
+    }
+    vfx.camera.updateMatrixWorld();
+
+    if (this.state === 'PLAYING') this.computeAim(ix, iy, iz);
+
+    // monde
+    this.city.fever = damp(this.city.fever, this.fever ? 1 : 0, 4, real);
+    this.city.animate(this.time, this.h, vfx.camera.fov);
+    this.atmosphere.update(vfx.camera, this.time, s.vx, s.vy, s.vz);
+
+    // grappin visuel
+    if (s.rescue.active) {
+      this.rescueT += real;
+      this.grapTo.x = s.rescue.tx;
+      this.grapTo.y = s.rescue.ty + 26;
+      this.grapTo.z = s.rescue.tz - 6;
+      vfx.grapple(true, s.x, s.y + 1.2, s.z, this.grapTo.x, this.grapTo.y, this.grapTo.z, this.time);
+    }
+
+    // projectiles + arche
+    this.ballistics.render(a, this.time, simDt > 0);
+    this.ballistics.updateArc(ix, iy, iz, this.time, this.h, vfx.camera.fov);
+    if (this.state !== 'PLAYING' && this.state !== 'HITSTOP') this.ballistics.lock.active = false;
+
+    // VFX continus
+    if (simDt > 0) this.emitContinuous(simDt, boostFrac);
+    vfx.update(simDt, this.h);
+    const tint = s.boostTimer > 0 ? TIER_TINT[s.boostTier] : s.drifting ? TIER_TINT[s.driftTier] : 0xcfe6ff;
+    vfx.drawSpeedLines(clamp((s.speed - 34) / 30, 0, 1) * 0.9 + (s.grind ? 0.35 : 0), this.time, tint);
+
+    // audio
+    if (this.audio.ready) {
+      const active = this.state === 'PLAYING' || this.state === 'HITSTOP' || this.state === 'COUNTDOWN';
+      const rpm = this.state === 'COUNTDOWN' ? 0.35 + Math.sin(this.time * 20) * 0.05 : clamp(s.speed / 60, 0, 1);
+      this.audio.updateEngine(rpm, this.state === 'PLAYING' ? boostFrac : 0, active);
+      const slipA = Math.abs(s.slip);
+      let ice = 0;
+      if (s.grounded && this.state === 'PLAYING') ice = s.drifting ? clamp(slipA / 0.6, 0.3, 1) : slipA > 0.28 ? 0.3 : 0;
+      this.audio.setDrift(ice, clamp(slipA / 0.8, 0, 1));
+    }
+
+    // HUD
+    this.updateHud(s, boostFrac);
+
+    // rendu 3D
+    this.renderer.render(this.scene, vfx.camera);
+  }
+
+  private emitContinuous(dt: number, boostFrac: number) {
+    const s = this.physics.s;
+    const vfx = this.vfx;
+    const r = Math.random;
+    const playing = this.state === 'PLAYING' || this.state === 'TIME_OVER';
+    // patins : étincelles de drift (3 paliers) / neige / grind
+    if (playing && !s.rescue.active) {
+      const L = this.tmpV;
+      const R = this.tmpV2;
+      this.model.runnerWorld(-1, L);
+      this.model.runnerWorld(1, R);
+      if (s.grind) {
+        for (const p of [L, R]) {
+          vfx.spark(p.x, p.y, p.z, 1, s.vx, s.vz);
+          if (r() < 0.6) vfx.sparkle(p.x, p.y + 0.2, p.z, 0xfff070);
+        }
+      } else if (s.grounded) {
+        if (s.drifting) {
+          const tier = s.driftTier;
+          for (const p of [L, R]) {
+            vfx.spark(p.x, p.y, p.z, tier, s.vx, s.vz);
+            if (tier >= 3) vfx.spark(p.x, p.y, p.z, 3, s.vx, s.vz);
+          }
+          if (r() < 0.6) vfx.snowSpray(L.x, L.y, L.z, s.vx, s.vz);
+        } else if (s.speed > 10 && r() < clamp(s.speed / 45, 0.2, 0.9)) {
+          vfx.snowSpray(L.x, L.y, L.z, s.vx, s.vz);
+          vfx.snowSpray(R.x, R.y, R.z, s.vx, s.vz);
+        }
+      }
+    }
+    // réacteurs
+    if (this.state !== 'TITLE_ORBIT' && !s.rescue.active) {
+      const sinH = Math.sin(s.heading);
+      const cosH = Math.cos(s.heading);
+      for (const side of [-1, 1]) {
+        if (r() < 0.55 + boostFrac * 0.45) {
+          const N = this.tmpV;
+          this.model.nozzleWorld(side, N);
+          vfx.exhaust(N.x, N.y, N.z, s.vx * 0.55 + sinH * 7, 0, s.vz * 0.55 + cosH * 7, boostFrac);
+        }
+      }
+    }
+    // cheminées : fumée, flammes, étincelles VIP
+    const list = this.city.chimneys;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (Math.abs(c.z - s.z) > 110) continue;
+      c.smokeTimer -= dt;
+      if (c.smokeTimer > 0) continue;
+      const sl = c.slots;
+      if (c.burning) {
+        c.smokeTimer = 0.07;
+        vfx.smoke(sl[0].x, sl[0].y + 1.2, sl[0].z, true, 1.3);
+        if (r() < 0.5) vfx.ember(sl[0].x, sl[0].y + 0.5, sl[0].z);
+      } else if (c.type === 'vip' && !c.done) {
+        c.smokeTimer = 0.08;
+        vfx.sparkle(sl[0].x, sl[0].y + 0.5, sl[0].z);
+      } else {
+        c.smokeTimer = c.done ? 0.9 : c.type === 'giant' ? 0.2 : 0.32;
+        for (let k = 0; k < c.slotCount; k++) vfx.smoke(sl[k].x, sl[k].y, sl[k].z, false, c.type === 'giant' ? 1.3 : 1);
+      }
+    }
+  }
+
+  private updateHud(s: SleighState, boostFrac: number) {
+    const h = this.hudState;
+    h.time = this.timeLeft;
+    h.score = this.score;
+    h.mult = this.mult;
+    h.comboFrac = this.mult > 1 ? this.comboTimer / this.comboWindow() : 0;
+    h.fever = this.fever;
+    h.delivered = this.delivered;
+    h.speedKmh = s.speed * 4;
+    h.turbo = s.turbo / 100;
+    h.drifting = s.drifting;
+    h.driftTier = s.driftTier;
+    h.driftFrac = clamp(s.driftTime / 3.5, 0, 1);
+    h.boosting = s.boostTimer > 0 || s.afterburner || boostFrac > 0.5;
+    h.grinding = !!s.grind;
+    const L = this.ballistics.lock;
+    if (L.active && L.chimney && this.state === 'PLAYING') {
+      h.lockPos = L.pos;
+      h.lockSnow = L.needsSnow;
+      h.lockDist = L.dist;
+      const c = L.chimney;
+      h.lockLabel = c.burning ? '❄ BOULE DE NEIGE' : c.type === 'vip' ? '★ VIP · CADEAU' : c.type === 'giant' ? (c.delivered === 1 ? '2e CONDUIT' : 'DOUBLE · CADEAU') : 'CADEAU';
+    } else h.lockPos = null;
+
+    // radar + flèches VIP
+    const list = this.city.chimneys;
+    let n = 0;
+    let vn = 0;
+    const near: { d: number; c: (typeof list)[number] }[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (c.done) continue;
+      const dx = c.x - s.x;
+      const dz = c.z - s.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 130 && n < this.radarPool.length) {
+        const b = this.radarPool[n];
+        b.dx = dx;
+        b.dz = dz;
+        b.type = c.type;
+        h.radar[n] = b;
+        n++;
+      }
+      if (c.type === 'vip' && d < 260 && dz < 30) near.push({ d, c });
+    }
+    h.radar.length = n;
+    near.sort((p, q) => p.d - q.d);
+    for (let i = 0; i < Math.min(3, near.length); i++) {
+      const sp = near[i].c.slots[0];
+      const v = this.vipPool[i];
+      v.x = sp.x;
+      v.y = sp.y;
+      v.z = sp.z;
+      h.vip[i] = v;
+      vn++;
+    }
+    h.vip.length = vn;
+    h.radarHeading = s.heading;
+    this.ui.setInvuln(s.invuln > 0 && s.boostTier === 3 && this.state === 'PLAYING');
+    this.ui.update(h, this.vfx.camera, this.time);
+  }
+}

@@ -1,0 +1,198 @@
+import { expect, test } from "@playwright/test";
+import { debugState, trackErrors, waitForPlaying } from "./helpers";
+
+test("accueil, credits et depart au clavier", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await expect(page.locator("h1")).toContainText("LA TOURNÉE");
+  await expect(page.locator("h1")).toContainText("DES TOITS");
+  await expect(page.locator(".t-sub")).toHaveText("DRIFT SUR NEIGE");
+  await expect(page.getByText("Geoffroy Streit (Hylst)").first()).toBeVisible();
+  await expect(page.getByText("Graphismes 3D et sons générés par IA").first()).toBeVisible();
+  await expect(page.locator("#titleBest")).toContainText("RECORD");
+
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  const start = await debugState(page);
+  expect(start.state).toBe("PLAYING");
+
+  await page.keyboard.down("KeyZ");
+  await expect.poll(async () => (await debugState(page)).speed, { timeout: 10_000, intervals: [100, 250] }).toBeGreaterThan(30);
+  await page.keyboard.down("ArrowRight");
+  await expect.poll(async () => Math.abs((await debugState(page)).heading - start.heading), { timeout: 10_000, intervals: [100, 250] }).toBeGreaterThan(0.05);
+  await page.keyboard.up("ArrowRight");
+  await page.keyboard.up("KeyZ");
+
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await debugState(page)).jumps, { timeout: 5_000 }).toBeGreaterThan(0);
+  await page.keyboard.press("KeyE");
+  await expect.poll(async () => (await debugState(page)).gifts, { timeout: 5_000 }).toBeGreaterThan(0);
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await debugState(page)).snows, { timeout: 5_000 }).toBeGreaterThan(0);
+
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+});
+
+test("mobile 390 x 844 : commandes tactiles nommees, 44 px et utilisables", async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+  const page = await context.newPage();
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await expect(page.locator(".t-touch-hint")).toBeVisible();
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).tap();
+  await waitForPlaying(page);
+
+  const controls = await page.evaluate(() => {
+    const names = [
+      "Tourner à gauche",
+      "Tourner à droite",
+      "Freiner",
+      "Accélérer",
+      "Drift",
+      "Sauter",
+      "Lancer un cadeau",
+      "Lancer une boule de neige",
+    ];
+    return names.map((name) => {
+      const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+      if (!button) return { name, found: false, width: 0, height: 0 };
+      const box = button.getBoundingClientRect();
+      return { name, found: true, width: box.width, height: box.height };
+    });
+  });
+  for (const control of controls) {
+    expect(control.found, `${control.name} present`).toBe(true);
+    expect(control.width, `${control.name} largeur`).toBeGreaterThanOrEqual(44);
+    expect(control.height, `${control.name} hauteur`).toBeGreaterThanOrEqual(44);
+  }
+
+  const layout = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    inner: window.innerWidth,
+  }));
+  expect(layout.scroll).toBeLessThanOrEqual(layout.inner + 1);
+
+  // Drift immediat en tournant a droite : le traineau part a 26 m/s.
+  const right = page.locator('button[aria-label="Tourner à droite"]');
+  const drift = page.locator('button[aria-label="Drift"]');
+  await right.dispatchEvent("pointerdown", { pointerId: 21, pointerType: "touch", isPrimary: true, button: 0 });
+  await drift.dispatchEvent("pointerdown", { pointerId: 22, pointerType: "touch", isPrimary: true, button: 0 });
+  await expect.poll(async () => (await debugState(page)).drifts, { timeout: 8_000, intervals: [100, 250] }).toBeGreaterThan(0);
+  await right.dispatchEvent("pointerup", { pointerId: 21, pointerType: "touch", isPrimary: true, button: 0 });
+  await drift.dispatchEvent("pointerup", { pointerId: 22, pointerType: "touch", isPrimary: true, button: 0 });
+
+  const throttle = page.locator('button[aria-label="Accélérer"]');
+  await throttle.dispatchEvent("pointerdown", { pointerId: 23, pointerType: "touch", isPrimary: true, button: 0 });
+  await expect.poll(async () => (await debugState(page)).touch.throttle, { timeout: 3_000 }).toBe(true);
+  await expect.poll(async () => (await debugState(page)).speed, { timeout: 8_000, intervals: [100, 250] }).toBeGreaterThan(30);
+  await throttle.dispatchEvent("pointerup", { pointerId: 23, pointerType: "touch", isPrimary: true, button: 0 });
+  await expect.poll(async () => (await debugState(page)).touch.throttle, { timeout: 3_000 }).toBe(false);
+
+  await page.getByRole("button", { name: "Sauter" }).tap();
+  await expect.poll(async () => (await debugState(page)).jumps, { timeout: 5_000 }).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Lancer un cadeau" }).tap();
+  await expect.poll(async () => (await debugState(page)).gifts, { timeout: 5_000 }).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Lancer une boule de neige" }).tap();
+  await expect.poll(async () => (await debugState(page)).snows, { timeout: 5_000 }).toBeGreaterThan(0);
+
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+  await context.close();
+});
+
+test("mobile 320 x 568 : accueil et partie sans debordement horizontal", async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+  const page = await context.newPage();
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await expect(page.getByRole("button", { name: "LANCER LES RÉACTEURS" })).toBeVisible();
+  await expect(page.getByText("Geoffroy Streit (Hylst)").first()).toBeVisible();
+  const menuLayout = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    inner: window.innerWidth,
+  }));
+  expect(menuLayout.scroll).toBeLessThanOrEqual(menuLayout.inner + 1);
+
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).tap();
+  await waitForPlaying(page);
+  const gameLayout = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    inner: window.innerWidth,
+  }));
+  expect(gameLayout.scroll).toBeLessThanOrEqual(gameLayout.inner + 1);
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+  await context.close();
+});
+
+test("paysage 844 x 390 : accueil et partie sans debordement", async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+  const page = await context.newPage();
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await expect(page.getByRole("button", { name: "LANCER LES RÉACTEURS" })).toBeVisible();
+  await expect(page.getByText("Geoffroy Streit (Hylst)").first()).toBeVisible();
+  const menuLayout = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    inner: window.innerWidth,
+  }));
+  expect(menuLayout.scroll).toBeLessThanOrEqual(menuLayout.inner + 1);
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).tap();
+  await waitForPlaying(page);
+  const gameLayout = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    inner: window.innerWidth,
+  }));
+  expect(gameLayout.scroll).toBeLessThanOrEqual(gameLayout.inner + 1);
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+  await context.close();
+});
+
+test("fin de tournee, record sauvegarde et sauvegarde abimee", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { addScore: (n: number) => void; endRun: () => void } } }).__tournee;
+    api.debug.addScore(1234);
+    api.debug.endRun();
+  });
+  await expect(page.locator("#results")).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator("#resScore")).toContainText("234");
+  await expect(page.locator("#resNew")).toBeVisible();
+  await expect(page.locator("#results .res-credit")).toContainText("Geoffroy Streit (Hylst)");
+  const stored = await page.evaluate(() => localStorage.getItem("tournee-des-toits-v1"));
+  expect(JSON.parse(stored ?? "{}")).toMatchObject({ version: 1, best: 1234 });
+
+  await page.reload();
+  await expect(page.locator("#titleBest")).toContainText("234");
+  await expect(page.locator("#titleBest")).toContainText("1");
+
+  await page.evaluate(() => localStorage.setItem("tournee-des-toits-v1", "{broken"));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "LANCER LES RÉACTEURS" })).toBeVisible();
+  await expect(page.locator("#titleBest")).toContainText("RECORD");
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+});

@@ -1,0 +1,76 @@
+import { test, type Page } from "@playwright/test";
+
+export interface DebugState {
+  state: string;
+  score: number;
+  delivered: number;
+  gifts: number;
+  snows: number;
+  jumps: number;
+  drifts: number;
+  speed: number;
+  x: number;
+  z: number;
+  heading: number;
+  timer: number;
+  best: number;
+  muted: boolean;
+  touch: { left: boolean; right: boolean; throttle: boolean; brake: boolean; drift: boolean };
+}
+
+export async function trackErrors(page: Page) {
+  const errors: string[] = [];
+  const external: string[] = [];
+  const baseURL = test.info().project.use.baseURL;
+  const allowedOrigin = baseURL ? new URL(baseURL).origin : "http://127.0.0.1:4175";
+  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!/^https?:/i.test(url)) return;
+    try {
+      if (new URL(url).origin !== allowedOrigin) external.push(url);
+    } catch {
+      external.push(url);
+    }
+  });
+  return { errors, external };
+}
+
+export async function debugState(page: Page): Promise<DebugState> {
+  return page.evaluate(() => {
+    const api = (window as unknown as { __tournee?: { debug: Record<string, unknown> } }).__tournee;
+    if (!api) throw new Error("API debug absente");
+    const d = api.debug as unknown as DebugState;
+    return {
+      state: d.state,
+      score: d.score,
+      delivered: d.delivered,
+      gifts: d.gifts,
+      snows: d.snows,
+      jumps: d.jumps,
+      drifts: d.drifts,
+      speed: d.speed,
+      x: d.x,
+      z: d.z,
+      heading: d.heading,
+      timer: d.timer,
+      best: d.best,
+      muted: d.muted,
+      touch: d.touch,
+    };
+  });
+}
+
+export async function waitForPlaying(page: Page) {
+  await page.waitForFunction(
+    () => {
+      const api = (window as unknown as { __tournee?: { debug: { state: string } } }).__tournee;
+      return api?.debug.state === "PLAYING";
+    },
+    null,
+    { timeout: 20_000 },
+  );
+}

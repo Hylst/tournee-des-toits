@@ -1,0 +1,683 @@
+// ============================================================================
+//  CityViews : toutes les vues 3D procédurales de la ville (aucun asset externe)
+// ============================================================================
+import * as THREE from 'three';
+import { GROUND_Y, Rng, slabTopY, type ChimneyData, type ChimneyType, type Garland, type ObstacleKind, type Slab } from './core';
+
+export const FOG_HEX = 0x10224a;
+export const FOG_DENSITY = 0.0032;
+export const GARLAND_POINTS = 26;
+
+const hexVec = (h: number) => new THREE.Vector3(((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255);
+
+// ---------------------------------------------------------------- Shaders
+const FACADE_VERT = /* glsl */ `
+varying vec3 vW;
+varying vec3 vN;
+void main(){
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vW = wp.xyz;
+  vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+const FACADE_FRAG = /* glsl */ `
+uniform vec3 uFog;
+uniform float uFogD;
+uniform float uTime;
+varying vec3 vW;
+varying vec3 vN;
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main(){
+  vec3 n = normalize(vN);
+  vec3 col;
+  if (n.y > 0.5) {
+    col = vec3(0.40, 0.50, 0.70);
+  } else {
+    vec2 uv = abs(n.x) > abs(n.z) ? vec2(vW.z, vW.y) : vec2(vW.x, vW.y);
+    vec2 cell = vec2(3.4, 3.8);
+    vec2 id = floor(uv / cell);
+    vec2 f = fract(uv / cell);
+    float salt = floor(vW.x * 0.071) + floor(vW.z * 0.053) * 3.0;
+    float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.22, f.y) * step(f.y, 0.78);
+    float r = h21(id + salt * 13.1 + sign(n.x + n.z) * 7.0);
+    float lit = step(0.40, r);
+    float tintR = h21(vec2(salt, 3.3));
+    vec3 wallBase = mix(vec3(0.07, 0.09, 0.17), vec3(0.13, 0.09, 0.16), tintR);
+    float shade = 0.6 + 0.5 * max(dot(n, normalize(vec3(-0.4, 0.3, 0.6))), 0.0);
+    vec3 wall = wallBase * shade;
+    float tw = 0.9 + 0.1 * sin(uTime * 1.5 + r * 60.0);
+    vec3 winCol = mix(vec3(1.0, 0.81, 0.40), vec3(1.0, 0.62, 0.32), h21(id + 4.7)) * (0.75 + 0.5 * r) * tw;
+    col = mix(wall, mix(wallBase * 0.5, winCol, lit), win);
+    col += vec3(0.8, 0.5, 0.2) * 0.07 * smoothstep(-30.0, -56.0, vW.y);
+  }
+  float d = length(vW - cameraPosition);
+  float fogF = 1.0 - exp(-uFogD * uFogD * d * d);
+  col = mix(col, uFog, clamp(fogF, 0.0, 1.0));
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+const GARLAND_VERT = /* glsl */ `
+attribute vec3 aColor;
+attribute float aPhase;
+uniform float uTime;
+uniform float uFever;
+uniform float uScale;
+varying vec3 vC;
+void main(){
+  float pulse = 0.72 + 0.28 * sin(uTime * 3.0 + aPhase);
+  float beat = pow(0.5 + 0.5 * sin(uTime * 10.0 - aPhase * 1.5), 3.0);
+  float inten = mix(pulse, 0.45 + 1.15 * beat, uFever);
+  vC = aColor * inten;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float sz = (1.5 + 1.0 * uFever * beat) * uScale / max(0.5, -mv.z);
+  gl_PointSize = min(sz, 90.0);
+}`;
+const GARLAND_FRAG = /* glsl */ `
+varying vec3 vC;
+void main(){
+  float d = length(gl_PointCoord - 0.5);
+  float glow = smoothstep(0.5, 0.0, d);
+  float core = smoothstep(0.16, 0.0, d);
+  vec3 col = vC * glow * glow * 1.4 + vec3(1.0) * core * 0.7;
+  gl_FragColor = vec4(col, glow);
+}`;
+
+// ---------------------------------------------------------------- Assets partagés
+export class CityAssets {
+  readonly facadeMat: THREE.ShaderMaterial;
+  readonly garlandMat: THREE.ShaderMaterial;
+  readonly snowMat = new THREE.MeshStandardMaterial({ color: 0xd6e6ff, roughness: 0.85, metalness: 0.0, emissive: 0x0a1a38, emissiveIntensity: 0.6 });
+  readonly iceMat = new THREE.MeshPhysicalMaterial({
+    color: 0x5fc8ff,
+    emissive: 0x1166aa,
+    emissiveIntensity: 0.55,
+    roughness: 0.08,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.62,
+    side: THREE.DoubleSide,
+  });
+  readonly iceEdgeMat = new THREE.LineBasicMaterial({ color: 0x9ff3ff });
+  readonly blackMat = new THREE.MeshBasicMaterial({ color: 0x05070d });
+  readonly cableMat = new THREE.LineBasicMaterial({ color: 0x3a4a60 });
+  readonly poleMat = new THREE.MeshStandardMaterial({ color: 0x59657a, roughness: 0.6, metalness: 0.6 });
+  readonly doneMat = new THREE.MeshBasicMaterial({ color: 0x50ff8a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+  readonly flameMats: THREE.MeshBasicMaterial[] = [
+    new THREE.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0xffa020, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+  ];
+  readonly beamMat: THREE.MeshBasicMaterial;
+  readonly chimneyMats: Record<ChimneyType, THREE.MeshStandardMaterial> = {
+    classic: new THREE.MeshStandardMaterial({ color: 0x8a4a38, roughness: 0.85, emissive: 0x1a0a06, emissiveIntensity: 0.6 }),
+    burning: new THREE.MeshStandardMaterial({ color: 0x5a3028, roughness: 0.9, emissive: 0x2a0a00, emissiveIntensity: 0.8 }),
+    vip: new THREE.MeshStandardMaterial({ color: 0xffc83a, roughness: 0.28, metalness: 0.85, emissive: 0x6a4400, emissiveIntensity: 0.8 }),
+    giant: new THREE.MeshStandardMaterial({ color: 0x6a5560, roughness: 0.8, emissive: 0x150a14, emissiveIntensity: 0.6 }),
+  };
+  readonly mats = {
+    black: new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.6 }),
+    orange: new THREE.MeshStandardMaterial({ color: 0xff8a1a, roughness: 0.5, emissive: 0x552200, emissiveIntensity: 0.5 }),
+    red: new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.5, emissive: 0x330000, emissiveIntensity: 0.5 }),
+    ac: new THREE.MeshStandardMaterial({ color: 0x7d8da3, roughness: 0.55, metalness: 0.4 }),
+    acDark: new THREE.MeshStandardMaterial({ color: 0x2b3340, roughness: 0.7, metalness: 0.5 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x9fe6ff, emissive: 0xffcf66, emissiveIntensity: 0.55, transparent: true, opacity: 0.55, roughness: 0.1 }),
+    frame: new THREE.MeshStandardMaterial({ color: 0x3a465a, roughness: 0.5, metalness: 0.6 }),
+    beacon: new THREE.MeshBasicMaterial({ color: 0xff3030 }),
+    boxes: [0xd94d4d, 0x3a9d5d, 0xe8b33b, 0x3f7be0, 0xb04fd9].map(
+      (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, emissive: c, emissiveIntensity: 0.12 }),
+    ),
+    ribbon: new THREE.MeshStandardMaterial({ color: 0xffd34d, metalness: 0.7, roughness: 0.3 }),
+  };
+
+  readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
+  readonly cyl = new THREE.CylinderGeometry(1, 1, 1, 12);
+  readonly cylOpen = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true);
+  readonly sphere = new THREE.SphereGeometry(1, 14, 10);
+  readonly cone = new THREE.ConeGeometry(1, 1, 8);
+  readonly circleUp: THREE.CircleGeometry;
+  readonly wedge: THREE.BufferGeometry;
+  readonly wedgeEdges: THREE.EdgesGeometry;
+  readonly beamTex: THREE.CanvasTexture;
+
+  constructor() {
+    this.facadeMat = new THREE.ShaderMaterial({
+      vertexShader: FACADE_VERT,
+      fragmentShader: FACADE_FRAG,
+      uniforms: { uFog: { value: hexVec(FOG_HEX) }, uFogD: { value: FOG_DENSITY }, uTime: { value: 0 } },
+    });
+    this.garlandMat = new THREE.ShaderMaterial({
+      vertexShader: GARLAND_VERT,
+      fragmentShader: GARLAND_FRAG,
+      uniforms: { uTime: { value: 0 }, uFever: { value: 0 }, uScale: { value: 600 } },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.circleUp = new THREE.CircleGeometry(1, 18);
+    this.circleUp.rotateX(-Math.PI / 2);
+
+    // Coin de glace unitaire : pointe haute à z=0, base basse à z=1
+    const p = [
+      -0.5, 0, 0, -0.5, 0, 1, -0.5, 1, 0,
+      0.5, 0, 0, 0.5, 1, 0, 0.5, 0, 1,
+      -0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0, -0.5, 0, 0, 0.5, 1, 0, 0.5, 0, 0,
+      -0.5, 1, 0, -0.5, 0, 1, 0.5, 0, 1, -0.5, 1, 0, 0.5, 0, 1, 0.5, 1, 0,
+      -0.5, 0, 0, 0.5, 0, 0, 0.5, 0, 1, -0.5, 0, 0, 0.5, 0, 1, -0.5, 0, 1,
+    ];
+    this.wedge = new THREE.BufferGeometry();
+    this.wedge.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    this.wedge.computeVertexNormals();
+    this.wedgeEdges = new THREE.EdgesGeometry(this.wedge, 20);
+
+    const cv = document.createElement('canvas');
+    cv.width = 8;
+    cv.height = 64;
+    const g = cv.getContext('2d') as CanvasRenderingContext2D;
+    const grad = g.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, 'rgba(255,214,90,0)');
+    grad.addColorStop(1, 'rgba(255,214,90,0.9)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 8, 64);
+    this.beamTex = new THREE.CanvasTexture(cv);
+    this.beamMat = new THREE.MeshBasicMaterial({
+      map: this.beamTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      opacity: 0.6,
+    });
+  }
+
+  update(time: number, fever: number, viewH: number, fovDeg: number) {
+    this.facadeMat.uniforms.uTime.value = time;
+    this.garlandMat.uniforms.uTime.value = time;
+    this.garlandMat.uniforms.uFever.value = fever;
+    this.garlandMat.uniforms.uScale.value = (viewH * 0.5) / Math.tan((fovDeg * Math.PI) / 360);
+  }
+}
+
+// ---------------------------------------------------------------- Dalle de toit déformable (pool)
+export class SlabView {
+  readonly group = new THREE.Group();
+  private geo: THREE.BoxGeometry;
+  private base: Float32Array;
+  private mesh: THREE.Mesh;
+  private parapets: THREE.Mesh[] = [];
+  private ramp: THREE.Mesh;
+  private rampEdges: THREE.LineSegments;
+  private rim: THREE.Mesh[] = [];
+
+  constructor(a: CityAssets) {
+    this.geo = new THREE.BoxGeometry(1, 1, 1, 1, 1, 12);
+    this.base = ((this.geo.attributes.position as THREE.BufferAttribute).array as Float32Array).slice();
+    this.mesh = new THREE.Mesh(this.geo, [a.facadeMat, a.facadeMat, a.snowMat, a.facadeMat, a.facadeMat, a.facadeMat]);
+    this.mesh.frustumCulled = false;
+    this.group.add(this.mesh);
+    for (let i = 0; i < 2; i++) {
+      const p = new THREE.Mesh(a.unitBox, a.snowMat);
+      p.frustumCulled = false;
+      this.parapets.push(p);
+      this.group.add(p);
+    }
+    // liserés néon de bord de toit (avant / arrière)
+    for (let i = 0; i < 2; i++) {
+      const r = new THREE.Mesh(a.unitBox, new THREE.MeshBasicMaterial({ color: i === 0 ? 0x00f0ff : 0xff3a5c }));
+      r.frustumCulled = false;
+      this.rim.push(r);
+      this.group.add(r);
+    }
+    this.ramp = new THREE.Mesh(a.wedge, a.iceMat);
+    this.ramp.frustumCulled = false;
+    this.rampEdges = new THREE.LineSegments(a.wedgeEdges, a.iceEdgeMat);
+    this.rampEdges.frustumCulled = false;
+    this.group.add(this.ramp, this.rampEdges);
+  }
+
+  configure(s: Slab) {
+    const pos = this.geo.attributes.position as THREE.BufferAttribute;
+    const arr = pos.array as Float32Array;
+    const bottom = GROUND_Y - 2;
+    for (let i = 0; i < pos.count; i++) {
+      const ux = this.base[i * 3];
+      const uy = this.base[i * 3 + 1];
+      const uz = this.base[i * 3 + 2];
+      const x = ux > 0 ? s.maxX : s.minX;
+      const z = s.minZ + (uz + 0.5) * (s.maxZ - s.minZ);
+      arr[i * 3] = x;
+      arr[i * 3 + 1] = uy > 0 ? slabTopY(s, x, z) : bottom;
+      arr[i * 3 + 2] = z;
+    }
+    pos.needsUpdate = true;
+    this.geo.computeVertexNormals();
+    this.geo.computeBoundingSphere();
+    this.geo.computeBoundingBox();
+
+    const len = s.maxZ - s.minZ;
+    const midZ = (s.maxZ + s.minZ) / 2;
+    for (let i = 0; i < 2; i++) {
+      const p = this.parapets[i];
+      p.visible = s.walls;
+      if (s.walls) {
+        const x = i === 0 ? s.minX + 0.3 : s.maxX - 0.3;
+        p.position.set(x, s.y + 0.45, midZ);
+        p.scale.set(0.6, 0.9, len);
+      }
+    }
+    // néons avant/arrière
+    const w = s.maxX - s.minX;
+    const cx = (s.maxX + s.minX) / 2;
+    const rf = this.rim[0];
+    rf.position.set(cx, s.y + 0.06, s.minZ + 0.2);
+    rf.scale.set(w, 0.12, 0.35);
+    const rb = this.rim[1];
+    rb.position.set(cx, s.y + 0.06, s.maxZ - 0.2);
+    rb.scale.set(w, 0.12, 0.35);
+
+    const r = s.ramp;
+    this.ramp.visible = this.rampEdges.visible = !!r;
+    if (r) {
+      const px = (r.minX + r.maxX) / 2;
+      this.ramp.position.set(px, s.y, s.minZ);
+      this.ramp.scale.set(r.maxX - r.minX, r.height, r.length);
+      this.rampEdges.position.copy(this.ramp.position);
+      this.rampEdges.scale.copy(this.ramp.scale);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Obstacles
+export function makeObstacleView(kind: ObstacleKind, a: CityAssets): THREE.Group {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    g.add(m);
+    return m;
+  };
+  switch (kind) {
+    case 'snowman': {
+      add(a.sphere, a.snowMat, 0, 0.85, 0, 0.85, 0.85, 0.85);
+      add(a.sphere, a.snowMat, 0, 1.95, 0, 0.62, 0.62, 0.62);
+      add(a.sphere, a.snowMat, 0, 2.78, 0, 0.45, 0.45, 0.45);
+      const nose = add(a.cone, a.mats.orange, 0, 2.78, -0.5, 0.09, 0.5, 0.09);
+      nose.rotation.x = -Math.PI / 2;
+      add(a.cyl, a.mats.black, 0, 3.28, 0, 0.34, 0.4, 0.34);
+      add(a.cyl, a.mats.black, 0, 3.08, 0, 0.5, 0.06, 0.5);
+      add(a.sphere, a.mats.black, -0.16, 2.88, -0.37, 0.05, 0.05, 0.05);
+      add(a.sphere, a.mats.black, 0.16, 2.88, -0.37, 0.05, 0.05, 0.05);
+      const scarf = add(new THREE.TorusGeometry(0.42, 0.1, 6, 12), a.mats.red, 0, 2.38, 0, 1, 1, 1);
+      scarf.rotation.x = Math.PI / 2;
+      break;
+    }
+    case 'boxes': {
+      add(a.unitBox, a.mats.boxes[0], 0, 0.6, 0, 1.8, 1.2, 1.8);
+      add(a.unitBox, a.mats.boxes[2], 0.1, 1.5, 0.05, 1.3, 0.9, 1.3);
+      add(a.unitBox, a.mats.boxes[3], -0.1, 2.15, 0, 0.9, 0.7, 0.9);
+      add(a.unitBox, a.mats.ribbon, 0, 0.6, 0, 1.84, 1.24, 0.22);
+      add(a.unitBox, a.mats.ribbon, 0.1, 1.5, 0.05, 0.2, 0.94, 1.34);
+      break;
+    }
+    case 'antenna': {
+      add(a.cyl, a.mats.frame, 0, 2.75, 0, 0.08, 5.5, 0.08);
+      add(a.unitBox, a.mats.frame, 0, 4.2, 0, 1.6, 0.07, 0.07);
+      add(a.unitBox, a.mats.frame, 0, 3.4, 0, 1.1, 0.07, 0.07);
+      add(a.sphere, a.mats.beacon, 0, 5.55, 0, 0.16, 0.16, 0.16);
+      break;
+    }
+    case 'ac': {
+      add(a.unitBox, a.mats.ac, 0, 0.85, 0, 3.2, 1.7, 2.4);
+      add(a.unitBox, a.snowMat, 0, 1.75, 0, 3.3, 0.18, 2.5);
+      add(a.cyl, a.mats.acDark, 0, 1.68, 0, 0.8, 0.08, 0.8);
+      for (let i = 0; i < 4; i++) add(a.unitBox, a.mats.acDark, 0, 0.35 + i * 0.28, -1.21, 2.6, 0.08, 0.04);
+      break;
+    }
+    case 'skylight': {
+      add(a.unitBox, a.mats.frame, 0, 0.18, 0, 4.4, 0.36, 3.2);
+      add(a.unitBox, a.mats.glass, 0, 0.72, 0, 4.0, 0.76, 2.8);
+      add(a.unitBox, a.mats.frame, 0, 0.72, 0, 0.12, 0.8, 2.9);
+      add(a.unitBox, a.snowMat, 0, 1.14, 0, 4.1, 0.1, 2.9);
+      break;
+    }
+    default:
+      break;
+  }
+  g.visible = false;
+  return g;
+}
+
+// ---------------------------------------------------------------- Cheminées
+export class ChimneyView {
+  readonly group = new THREE.Group();
+  private body: THREE.Mesh;
+  private cap: THREE.Mesh;
+  private hole1: THREE.Mesh;
+  private hole2: THREE.Mesh;
+  private beam: THREE.Mesh;
+  private done: THREE.Mesh;
+  private flames: THREE.Mesh[] = [];
+  private giant = false;
+  private h = 3;
+
+  constructor(private a: CityAssets) {
+    this.body = new THREE.Mesh(a.unitBox, a.chimneyMats.classic);
+    this.cap = new THREE.Mesh(a.unitBox, a.snowMat);
+    this.hole1 = new THREE.Mesh(a.circleUp, a.blackMat);
+    this.hole2 = new THREE.Mesh(a.circleUp, a.blackMat);
+    this.beam = new THREE.Mesh(a.cylOpen, a.beamMat);
+    this.beam.scale.set(1.0, 70, 1.0);
+    this.done = new THREE.Mesh(a.circleUp, a.doneMat);
+    this.group.add(this.body, this.cap, this.hole1, this.hole2, this.beam, this.done);
+    for (let i = 0; i < 3; i++) {
+      const f = new THREE.Mesh(a.cone, a.flameMats[i % 2]);
+      this.flames.push(f);
+      this.group.add(f);
+    }
+  }
+
+  configure(c: ChimneyData) {
+    this.giant = c.type === 'giant';
+    this.h = c.h;
+    const g = this.group;
+    g.position.set(c.x, c.y, c.z);
+    this.body.scale.set(c.hw * 2, c.h, c.hd * 2);
+    this.body.position.y = c.h / 2;
+    this.cap.scale.set(c.hw * 2 + 0.4, 0.32, c.hd * 2 + 0.4);
+    this.cap.position.y = c.h + 0.16;
+    const hy = c.h + 0.34;
+    this.hole1.position.set(this.giant ? -1.1 : 0, hy, 0);
+    this.hole1.scale.set(this.giant ? 0.62 : 0.55, 1, this.giant ? 0.62 : 0.55);
+    this.hole2.position.set(1.1, hy, 0);
+    this.hole2.scale.set(0.62, 1, 0.62);
+    this.hole2.visible = this.giant;
+    this.done.position.set(0, hy + 0.04, 0);
+    this.done.scale.set(c.hw * 0.9, 1, c.hd * 0.9);
+    this.beam.position.set(0, hy + 35, 0);
+    this.body.material = this.a.chimneyMats[c.type];
+    this.flames.forEach((f, i) => {
+      f.position.set((i - 1) * (c.hw * 0.55), hy + 0.6, (i % 2 === 0 ? 0.15 : -0.15) * c.hd);
+    });
+  }
+
+  animate(c: ChimneyData, t: number) {
+    this.body.material = this.a.chimneyMats[c.type];
+    this.beam.visible = c.type === 'vip' && !c.done;
+    if (this.beam.visible) {
+      const s = 1.0 + 0.12 * Math.sin(t * 5 + c.phase);
+      this.beam.scale.x = s;
+      this.beam.scale.z = s;
+    }
+    this.done.visible = c.done;
+    for (let i = 0; i < this.flames.length; i++) {
+      const f = this.flames[i];
+      f.visible = c.burning;
+      if (c.burning) {
+        const k = 0.8 + 0.5 * Math.sin(t * 17 + i * 2.1 + c.phase) * Math.sin(t * 9 + i);
+        f.scale.set(0.42, 1.5 * k, 0.42);
+        f.position.y = this.h + 0.34 + 0.6 * k;
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Guirlandes
+export class GarlandView {
+  readonly group = new THREE.Group();
+  private posArr = new Float32Array(GARLAND_POINTS * 3);
+  private geo = new THREE.BufferGeometry();
+  private points: THREE.Points;
+  private line: THREE.Line;
+  private poleA: THREE.Mesh;
+  private poleB: THREE.Mesh;
+  private static palette = [
+    [0.0, 0.94, 1.0],
+    [1.0, 0.15, 0.22],
+    [0.2, 1.0, 0.35],
+    [1.0, 0.85, 0.3],
+    [1.0, 0.3, 0.9],
+  ];
+
+  constructor(a: CityAssets) {
+    const col = new Float32Array(GARLAND_POINTS * 3);
+    const ph = new Float32Array(GARLAND_POINTS);
+    for (let i = 0; i < GARLAND_POINTS; i++) {
+      const c = GarlandView.palette[i % GarlandView.palette.length];
+      col[i * 3] = c[0];
+      col[i * 3 + 1] = c[1];
+      col[i * 3 + 2] = c[2];
+      ph[i] = i * 0.9;
+    }
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.posArr, 3));
+    this.geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    this.geo.setAttribute('aPhase', new THREE.BufferAttribute(ph, 1));
+    this.points = new THREE.Points(this.geo, a.garlandMat);
+    this.points.frustumCulled = false;
+    this.line = new THREE.Line(this.geo, a.cableMat);
+    this.line.frustumCulled = false;
+    this.poleA = new THREE.Mesh(a.cyl, a.poleMat);
+    this.poleB = new THREE.Mesh(a.cyl, a.poleMat);
+    this.poleA.frustumCulled = false;
+    this.poleB.frustumCulled = false;
+    this.group.add(this.line, this.points, this.poleA, this.poleB);
+  }
+
+  configure(g: Garland) {
+    for (let i = 0; i < GARLAND_POINTS; i++) {
+      this.posArr[i * 3] = g.pts[i].x;
+      this.posArr[i * 3 + 1] = g.pts[i].y;
+      this.posArr[i * 3 + 2] = g.pts[i].z;
+    }
+    (this.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    this.geo.computeBoundingSphere();
+    const a = g.pts[0];
+    const b = g.pts[GARLAND_POINTS - 1];
+    const setPole = (m: THREE.Mesh, base: { x: number; y: number; z: number }, top: { x: number; y: number; z: number }) => {
+      const h = Math.max(0.5, top.y - base.y);
+      m.position.set(base.x, base.y + h / 2, base.z);
+      m.scale.set(0.16, h, 0.16);
+    };
+    setPole(this.poleA, g.poleA, a);
+    setPole(this.poleB, g.poleB, b);
+  }
+}
+
+// ---------------------------------------------------------------- Immeubles de décor (pool)
+export class SideBuilding {
+  readonly mesh: THREE.Mesh;
+  constructor(a: CityAssets) {
+    this.mesh = new THREE.Mesh(a.unitBox, a.facadeMat);
+    this.mesh.frustumCulled = false;
+  }
+  configure(x: number, topY: number, z: number, w: number, d: number) {
+    const h = topY - (GROUND_Y - 2);
+    this.mesh.position.set(x, GROUND_Y - 2 + h / 2, z);
+    this.mesh.scale.set(w, h, d);
+  }
+}
+
+// ---------------------------------------------------------------- Vie des rues (voitures, lampadaires, sapins)
+const CARS = 6;
+const LAMPS = 18;
+const TREES = 2;
+const TREE_LIGHTS = 12;
+
+export class StreetLife {
+  readonly group = new THREE.Group();
+  private bodies: THREE.InstancedMesh;
+  private lights: THREE.InstancedMesh;
+  private beams: THREE.InstancedMesh;
+  private lamps: THREE.InstancedMesh;
+  private trees: THREE.InstancedMesh;
+  private treeLights: THREE.InstancedMesh;
+  private dummy = new THREE.Object3D();
+  private color = new THREE.Color();
+  private lat: number[];
+  private active: boolean[];
+  private carX0: Float32Array;
+  private carDir: Float32Array;
+  private carSpd: Float32Array;
+  private carLane: Float32Array;
+  private rng = new Rng(777);
+
+  constructor(private slots: number) {
+    const n = slots * CARS;
+    this.lat = new Array(slots).fill(0);
+    this.active = new Array(slots).fill(false);
+    this.carX0 = new Float32Array(n);
+    this.carDir = new Float32Array(n);
+    this.carSpd = new Float32Array(n);
+    this.carLane = new Float32Array(n);
+
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    this.bodies = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.4, emissive: 0x111111 }), n);
+    this.lights = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ toneMapped: false }), n * 4);
+    const plane = new THREE.PlaneGeometry(1, 1);
+    plane.rotateX(-Math.PI / 2);
+    this.beams = new THREE.InstancedMesh(
+      plane,
+      new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }),
+      n,
+    );
+    this.lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.7, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd28a, toneMapped: false }), slots * LAMPS);
+    this.trees = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 9), new THREE.MeshStandardMaterial({ color: 0x1c6b3c, roughness: 0.8, emissive: 0x062a14 }), slots * TREES);
+    this.treeLights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.4, 6, 5), new THREE.MeshBasicMaterial({ toneMapped: false }), slots * TREES * TREE_LIGHTS);
+    for (const m of [this.bodies, this.lights, this.beams, this.lamps, this.trees, this.treeLights]) {
+      m.frustumCulled = false;
+      this.group.add(m);
+    }
+    this.dummy.scale.set(0, 0, 0);
+    this.dummy.updateMatrix();
+    for (let s = 0; s < slots; s++) this.hide(s);
+    // couleurs des feux (fixes)
+    for (let i = 0; i < n; i++) {
+      this.color.set(0xfff3c4);
+      this.lights.setColorAt(i * 4, this.color);
+      this.lights.setColorAt(i * 4 + 1, this.color);
+      this.color.set(0xff2a2a);
+      this.lights.setColorAt(i * 4 + 2, this.color);
+      this.lights.setColorAt(i * 4 + 3, this.color);
+      this.bodies.setColorAt(i, this.color.set(0xffffff));
+    }
+  }
+
+  private hide(slot: number) {
+    this.dummy.scale.set(0, 0, 0);
+    this.dummy.updateMatrix();
+    for (let j = 0; j < CARS; j++) {
+      const i = slot * CARS + j;
+      this.bodies.setMatrixAt(i, this.dummy.matrix);
+      this.beams.setMatrixAt(i, this.dummy.matrix);
+      for (let k = 0; k < 4; k++) this.lights.setMatrixAt(i * 4 + k, this.dummy.matrix);
+    }
+    for (let j = 0; j < LAMPS; j++) this.lamps.setMatrixAt(slot * LAMPS + j, this.dummy.matrix);
+    for (let j = 0; j < TREES; j++) {
+      this.trees.setMatrixAt(slot * TREES + j, this.dummy.matrix);
+      for (let k = 0; k < TREE_LIGHTS; k++) this.treeLights.setMatrixAt((slot * TREES + j) * TREE_LIGHTS + k, this.dummy.matrix);
+    }
+    this.markDirty();
+  }
+
+  private markDirty() {
+    this.bodies.instanceMatrix.needsUpdate = true;
+    this.lights.instanceMatrix.needsUpdate = true;
+    this.beams.instanceMatrix.needsUpdate = true;
+    this.lamps.instanceMatrix.needsUpdate = true;
+    this.trees.instanceMatrix.needsUpdate = true;
+    this.treeLights.instanceMatrix.needsUpdate = true;
+  }
+
+  assign(slot: number, latticeZ: number) {
+    const r = this.rng;
+    this.active[slot] = true;
+    this.lat[slot] = latticeZ;
+    const lanes = [-8, -4, 4, 8, -6, 6];
+    const carColors = [0xd33a3a, 0x3a6fd3, 0xe0b030, 0xf0f0f0, 0x30b070, 0x8a4ad0];
+    for (let j = 0; j < CARS; j++) {
+      const i = slot * CARS + j;
+      this.carLane[i] = lanes[j];
+      this.carDir[i] = lanes[j] < 0 ? 1 : -1;
+      this.carSpd[i] = r.range(9, 17);
+      this.carX0[i] = r.range(-100, 100);
+      this.bodies.setColorAt(i, this.color.set(carColors[r.int(0, carColors.length - 1)]));
+    }
+    if (this.bodies.instanceColor) this.bodies.instanceColor.needsUpdate = true;
+    // lampadaires
+    for (let j = 0; j < LAMPS; j++) {
+      const side = j < LAMPS / 2 ? -1 : 1;
+      const k = j % (LAMPS / 2);
+      this.dummy.position.set(-72 + k * 18, GROUND_Y + 4.2, latticeZ + side * 11);
+      this.dummy.scale.set(1, 1, 1);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.updateMatrix();
+      this.lamps.setMatrixAt(slot * LAMPS + j, this.dummy.matrix);
+    }
+    // sapins de place
+    for (let t = 0; t < TREES; t++) {
+      const tx = (t === 0 ? -1 : 1) * r.range(38, 62);
+      const tz = latticeZ + (r.chance(0.5) ? 1 : -1) * r.range(15, 22);
+      const H = 12;
+      const R = 4.4;
+      this.dummy.position.set(tx, GROUND_Y + H / 2, tz);
+      this.dummy.scale.set(R, H, R);
+      this.dummy.updateMatrix();
+      this.trees.setMatrixAt(slot * TREES + t, this.dummy.matrix);
+      const pal = [0x00f0ff, 0xff3a5c, 0xffd23a, 0xff5cf0, 0xffffff];
+      for (let k = 0; k < TREE_LIGHTS; k++) {
+        const f = (k + 0.5) / TREE_LIGHTS;
+        const y = f * H * 0.88;
+        const rad = R * (1 - y / H) * 1.02;
+        const ang = k * 2.4 + t;
+        this.dummy.position.set(tx + Math.cos(ang) * rad, GROUND_Y + y + 0.4, tz + Math.sin(ang) * rad);
+        this.dummy.scale.set(1, 1, 1);
+        this.dummy.updateMatrix();
+        const idx = (slot * TREES + t) * TREE_LIGHTS + k;
+        this.treeLights.setMatrixAt(idx, this.dummy.matrix);
+        this.treeLights.setColorAt(idx, this.color.set(pal[k % pal.length]));
+      }
+    }
+    if (this.treeLights.instanceColor) this.treeLights.instanceColor.needsUpdate = true;
+    this.markDirty();
+  }
+
+  release(slot: number) {
+    this.active[slot] = false;
+    this.hide(slot);
+  }
+
+  update(t: number) {
+    const d = this.dummy;
+    for (let s = 0; s < this.slots; s++) {
+      if (!this.active[s]) continue;
+      const lz = this.lat[s];
+      for (let j = 0; j < CARS; j++) {
+        const i = s * CARS + j;
+        const dir = this.carDir[i];
+        let x = this.carX0[i] + dir * this.carSpd[i] * t;
+        x = ((((x + 100) % 200) + 200) % 200) - 100;
+        const z = lz + this.carLane[i];
+        d.rotation.set(0, 0, 0);
+        d.position.set(x, GROUND_Y + 1.1, z);
+        d.scale.set(4.8, 1.6, 2.4);
+        d.updateMatrix();
+        this.bodies.setMatrixAt(i, d.matrix);
+        d.scale.set(0.35, 0.4, 0.55);
+        for (let k = 0; k < 4; k++) {
+          const front = k < 2 ? 1 : -1;
+          d.position.set(x + dir * front * 2.4, GROUND_Y + 1.2, z + (k % 2 === 0 ? -0.8 : 0.8));
+          d.updateMatrix();
+          this.lights.setMatrixAt(i * 4 + k, d.matrix);
+        }
+        d.position.set(x + dir * 8.5, GROUND_Y + 0.2, z);
+        d.scale.set(11, 1, 3.4);
+        d.updateMatrix();
+        this.beams.setMatrixAt(i, d.matrix);
+      }
+    }
+    this.bodies.instanceMatrix.needsUpdate = true;
+    this.lights.instanceMatrix.needsUpdate = true;
+    this.beams.instanceMatrix.needsUpdate = true;
+  }
+}
