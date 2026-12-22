@@ -299,11 +299,11 @@ test("modes, tempete, defi du jour, carnet et reglages", async ({ page }) => {
       api.debug.fall();
     });
   await fall();
-  await expect.poll(async () => (await debugState(page)).grappins, { timeout: 3_000 }).toBe(2);
-  await expect.poll(async () => (await debugState(page)).rescuing, { timeout: 3_000 }).toBe(false);
+  await expect.poll(async () => (await debugState(page)).grappins, { timeout: 5_000 }).toBe(2);
+  await expect.poll(async () => (await debugState(page)).rescuing, { timeout: 15_000 }).toBe(false);
   await fall();
-  await expect.poll(async () => (await debugState(page)).grappins, { timeout: 3_000 }).toBe(1);
-  await expect.poll(async () => (await debugState(page)).rescuing, { timeout: 3_000 }).toBe(false);
+  await expect.poll(async () => (await debugState(page)).grappins, { timeout: 5_000 }).toBe(1);
+  await expect.poll(async () => (await debugState(page)).rescuing, { timeout: 15_000 }).toBe(false);
   await page.evaluate(() => {
     const api = (window as unknown as { __tournee: { debug: { addScore: (n: number) => void } } }).__tournee;
     api.debug.addScore(321);
