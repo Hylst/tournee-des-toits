@@ -393,6 +393,8 @@ export class ChimneyView {
   private flames: THREE.Mesh[] = [];
   private expressBeam: THREE.Mesh;
   private expressMat: THREE.MeshBasicMaterial;
+  private roofGlow: THREE.Mesh;
+  private roofGlowMat: THREE.MeshBasicMaterial;
   private giant = false;
   private h = 3;
 
@@ -406,8 +408,11 @@ export class ChimneyView {
     this.expressMat = new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     this.expressBeam = new THREE.Mesh(a.cylOpen, this.expressMat);
     this.expressBeam.visible = false;
+    this.roofGlowMat = new THREE.MeshBasicMaterial({ color: 0xffb45a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.roofGlow = new THREE.Mesh(a.circleUp, this.roofGlowMat);
+    this.roofGlow.position.y = 0.05;
     this.done = new THREE.Mesh(a.circleUp, a.doneMat);
-    this.group.add(this.body, this.cap, this.hole1, this.hole2, this.beam, this.expressBeam, this.done);
+    this.group.add(this.body, this.cap, this.hole1, this.hole2, this.beam, this.expressBeam, this.roofGlow, this.done);
     for (let i = 0; i < 3; i++) {
       const f = new THREE.Mesh(a.cone, a.flameMats[i % 2]);
       this.flames.push(f);
@@ -433,6 +438,7 @@ export class ChimneyView {
     this.done.position.set(0, hy + 0.04, 0);
     this.done.scale.set(c.hw * 0.9, 1, c.hd * 0.9);
     this.beam.position.set(0, hy + 35, 0);
+    this.roofGlow.scale.set(c.hw * 3.4, 1, c.hd * 3.4);
     this.body.material = this.a.chimneyMats[c.type];
     this.flames.forEach((f, i) => {
       f.position.set((i - 1) * (c.hw * 0.55), hy + 0.6, (i % 2 === 0 ? 0.15 : -0.15) * c.hd);
@@ -448,6 +454,11 @@ export class ChimneyView {
       this.beam.scale.z = s;
     }
     this.done.visible = c.done;
+    this.roofGlow.visible = !c.done;
+    if (!c.done) {
+      this.roofGlowMat.color.setHex(c.express ? 0xffd34d : c.type === 'vip' ? 0xffe08a : c.burning ? 0xff7a30 : 0xffb45a);
+      this.roofGlowMat.opacity = 0.12 + 0.05 * Math.sin(t * 2.4 + c.phase) + (c.express ? 0.08 : 0);
+    }
     this.expressBeam.visible = c.express && !c.done;
     if (this.expressBeam.visible) {
       const k = 0.5 + 0.5 * Math.sin(t * 8 + c.phase);
@@ -651,6 +662,7 @@ export class SideBuilding {
 export class DistrictDecor {
   readonly group = new THREE.Group();
   private variants: Record<District, THREE.Group>;
+  private wheel: THREE.Group | null = null;
 
   constructor(a: CityAssets) {
     const warm = new THREE.MeshBasicMaterial({ color: 0xffc46b, toneMapped: false });
@@ -705,6 +717,35 @@ export class DistrictDecor {
       lb.position.set(-64 + i * 16, 9.2 + Math.sin(i * 1.3) * 0.8, 11.5);
       marche.add(lb);
     }
+    // grande roue illuminée du marché
+    const wheel = new THREE.Group();
+    const wheelMat = new THREE.MeshBasicMaterial({ color: 0xffd08a, toneMapped: false });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(9, 0.32, 8, 36), wheelMat);
+    wheel.add(ring);
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const spoke = new THREE.Mesh(a.unitBox, wheelMat);
+      spoke.scale.set(0.18, 18, 0.18);
+      spoke.rotation.z = ang;
+      wheel.add(spoke);
+      const cabin = new THREE.Mesh(a.unitBox, i % 2 === 0 ? a.mats.red : a.mats.ribbon);
+      cabin.scale.set(2.6, 2.2, 2.2);
+      cabin.position.set(Math.cos(ang) * 9, Math.sin(ang) * 9, 0);
+      wheel.add(cabin);
+    }
+    const hub = new THREE.Mesh(a.sphere, wheelMat);
+    hub.scale.setScalar(1.1);
+    wheel.add(hub);
+    wheel.position.set(-34, 13, -20);
+    this.wheel = wheel;
+    marche.add(wheel);
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(a.unitBox, a.poleMat);
+      leg.scale.set(0.6, 15, 0.6);
+      leg.position.set(-34 + sx * 3.5, 6.5, -20);
+      leg.rotation.z = sx * 0.22;
+      marche.add(leg);
+    }
 
     // --- Vieille ville : beffroi et horloge lumineuse
     const stone = new THREE.MeshStandardMaterial({ color: 0x565b72, roughness: 0.85, emissive: 0x10121e, emissiveIntensity: 0.5 });
@@ -732,6 +773,37 @@ export class DistrictDecor {
     }
     tower.position.set(-56, 0, 24);
     vieille.add(tower);
+    // cathédrale : nef, deux tours, flèches et vitraux
+    const cathedral = new THREE.Group();
+    const nave = new THREE.Mesh(a.unitBox, stone);
+    nave.scale.set(20, 38, 30);
+    nave.position.y = 19;
+    cathedral.add(nave);
+    const naveRoof = new THREE.Mesh(a.cone, slate);
+    naveRoof.scale.set(11, 14, 22);
+    naveRoof.position.y = 45;
+    cathedral.add(naveRoof);
+    for (const sx of [-1, 1]) {
+      const t2 = new THREE.Mesh(a.unitBox, stone);
+      t2.scale.set(7.5, 54, 7.5);
+      t2.position.set(sx * 10.5, 27, 0);
+      const spire = new THREE.Mesh(a.cone, slate);
+      spire.scale.set(6.2, 16, 6.2);
+      spire.position.set(sx * 10.5, 62, 0);
+      cathedral.add(t2, spire);
+    }
+    for (let i = 0; i < 3; i++) {
+      const vit = new THREE.Mesh(a.unitBox, warm);
+      vit.scale.set(1.5, 8, 0.3);
+      vit.position.set(-5 + i * 5, 22, 15.1);
+      cathedral.add(vit);
+    }
+    const rose = new THREE.Mesh(a.unitBox, warm);
+    rose.scale.set(4.2, 4.2, 0.3);
+    rose.position.set(0, 34, 15.1);
+    cathedral.add(rose);
+    cathedral.position.set(46, 0, -12);
+    vieille.add(cathedral);
 
     // --- Quais geles : patinoire et lampadaires
     const rinkMat = new THREE.MeshPhysicalMaterial({
@@ -768,6 +840,54 @@ export class DistrictDecor {
       lp.position.set(lx, 4.3, lz);
       quais.add(post, lp);
     }
+    // péniches gelées et grues du port
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x2a3142, roughness: 0.7, emissive: 0x0a0e18, emissiveIntensity: 0.4 });
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x6a4a30, roughness: 0.7, emissive: 0x2a1608, emissiveIntensity: 0.45 });
+    for (const [bx, bz, rot] of [[-38, 20, 0.1], [36, -6, -0.18]] as const) {
+      const barge = new THREE.Group();
+      const hull = new THREE.Mesh(a.unitBox, hullMat);
+      hull.scale.set(26, 3.6, 7);
+      hull.position.y = 1.8;
+      const deck = new THREE.Mesh(a.unitBox, a.snowMat);
+      deck.scale.set(25, 0.4, 6.2);
+      deck.position.y = 3.8;
+      const cabin = new THREE.Mesh(a.unitBox, cabinMat);
+      cabin.scale.set(8, 4.6, 5);
+      cabin.position.set(-7, 6.2, 0);
+      const cabinSnow = new THREE.Mesh(a.unitBox, a.snowMat);
+      cabinSnow.scale.set(8.4, 0.35, 5.4);
+      cabinSnow.position.set(-7, 8.7, 0);
+      const win = new THREE.Mesh(a.unitBox, warm);
+      win.scale.set(2.2, 1.3, 0.25);
+      win.position.set(-7, 6.4, 2.6);
+      barge.add(hull, deck, cabin, cabinSnow, win);
+      barge.position.set(bx, 0, bz);
+      barge.rotation.y = rot;
+      quais.add(barge);
+    }
+    for (const [cx, cz, rot] of [[-52, -10, 0.4], [50, 14, -0.7]] as const) {
+      const crane = new THREE.Group();
+      const mast = new THREE.Mesh(a.unitBox, a.poleMat);
+      mast.scale.set(1.5, 28, 1.5);
+      mast.position.y = 14;
+      const arm = new THREE.Mesh(a.unitBox, a.poleMat);
+      arm.scale.set(24, 1.3, 1.3);
+      arm.position.set(7, 27.5, 0);
+      const cable = new THREE.Mesh(a.unitBox, a.poleMat);
+      cable.scale.set(0.18, 10, 0.18);
+      cable.position.set(16, 22, 0);
+      const beacon = new THREE.Mesh(a.sphere, a.mats.beacon);
+      beacon.scale.setScalar(0.45);
+      beacon.position.set(19, 27.5, 0);
+      crane.add(mast, arm, cable, beacon);
+      crane.position.set(cx, 0, cz);
+      crane.rotation.y = rot;
+      quais.add(crane);
+    }
+  }
+
+  animate(t: number) {
+    if (this.wheel) this.wheel.rotation.z = t * 0.22;
   }
 
   configure(district: District, latticeZ: number, k: number) {

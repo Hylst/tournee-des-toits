@@ -237,6 +237,9 @@ export class VerticalCityGenerator implements WorldQuery {
   animate(time: number, viewH: number, fovDeg: number) {
     this.assets.update(time, this.fever, viewH, fovDeg);
     this.street.update(time);
+    for (const c of this.chunkMap.values()) {
+      if (c.decorView) (c.decorView as DistrictDecor).animate(time);
+    }
     for (let i = 0; i < this.chimneys.length; i++) {
       const c = this.chimneys[i];
       (c.view as ChimneyView).animate(c, time);

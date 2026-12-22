@@ -2,7 +2,7 @@
 //  Atmosphere : "Nuit Polaire & Néo-Noël" : ciel, lune, sol urbain, neige, lumières
 // ============================================================================
 import * as THREE from 'three';
-import { CHUNK_PITCH, GROUND_Y } from './core';
+import { CHUNK_PITCH, GROUND_Y, type District } from './core';
 import { FOG_DENSITY, FOG_HEX } from './CityViews';
 
 const SKY_VERT = /* glsl */ `
@@ -216,6 +216,8 @@ export class Atmosphere {
   private warmMoon = new THREE.Color(0xffd2a0);
   private coldHalo = new THREE.Color(0xffffff);
   private warmHalo = new THREE.Color(0xffb060);
+  private snowTotal = 0;
+  private skyline: THREE.Group;
 
   constructor(scene: THREE.Scene) {
     this.fog = new THREE.FogExp2(FOG_HEX, FOG_DENSITY);
@@ -300,13 +302,70 @@ export class Atmosphere {
     });
     this.snow = new THREE.LineSegments(sg, this.snowMat);
     this.snow.frustumCulled = false;
+    this.snowTotal = N * 2;
     this.group.add(this.snow);
+
+    // skyline lointaine : silhouettes et fenetres scintillantes autour de la camera
+    this.skyline = new THREE.Group();
+    const count = 64;
+    const bMat = new THREE.MeshBasicMaterial({ color: 0x0a1430 });
+    const bGeo = new THREE.BoxGeometry(1, 1, 1);
+    const buildings = new THREE.InstancedMesh(bGeo, bMat, count);
+    const dotGeo = new THREE.SphereGeometry(0.75, 5, 4);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xffd28a, toneMapped: false });
+    const dots = new THREE.InstancedMesh(dotGeo, dotMat, count * 3);
+    const dummy = new THREE.Object3D();
+    let seed = 0x51c0ffee;
+    const rndSky = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + (rndSky() - 0.5) * 0.06;
+      const radius = 430 + rndSky() * 90;
+      const w = 18 + rndSky() * 24;
+      const h = 20 + rndSky() * 62;
+      const x = Math.cos(ang) * radius;
+      const z = Math.sin(ang) * radius;
+      dummy.position.set(x, GROUND_Y + h / 2, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(w, h, w);
+      dummy.updateMatrix();
+      buildings.setMatrixAt(i, dummy.matrix);
+      for (let k = 0; k < 3; k++) {
+        const dot = i * 3 + k;
+        const ox = (rndSky() - 0.5) * w * 0.7;
+        const oz = (rndSky() - 0.5) * w * 0.7;
+        const oy = GROUND_Y + h * (0.35 + rndSky() * 0.55);
+        dummy.position.set(x + ox, oy, z + oz);
+        dummy.scale.setScalar(0.8 + rndSky() * 0.9);
+        dummy.updateMatrix();
+        dots.setMatrixAt(dot, dummy.matrix);
+      }
+    }
+    buildings.frustumCulled = false;
+    dots.frustumCulled = false;
+    this.skyline.add(buildings, dots);
+    this.group.add(this.skyline);
+  }
+
+  /** Densite de neige selon le preset graphique. */
+  setQuality(scale: number) {
+    const s = Number.isFinite(scale) ? Math.max(0.05, Math.min(1, scale)) : 1;
+    const even = Math.max(2, Math.floor((this.snowTotal * s) / 2) * 2);
+    this.snow.geometry.setDrawRange(0, even);
+  }
+
+  /** Teinte de brouillard froide propre au quartier. */
+  setDistrict(district: District) {
+    this.coldFog.setHex(district === 'marche' ? 0x1b2348 : district === 'vieille' ? 0x161c3e : 0x0d2a4c);
   }
 
   update(camera: THREE.Camera, time: number, vx: number, vy: number, vz: number, fever = 0) {
     const cp = camera.position;
     const f = Math.max(0, Math.min(1, fever));
     this.sky.position.copy(cp);
+    this.skyline.position.set(cp.x, 0, cp.z);
     this.skyMat.uniforms.uTime.value = time;
     this.skyMat.uniforms.uFever.value = f;
     this.moon.position.copy(cp).addScaledVector(this.moonDir, 1200);

@@ -61,6 +61,8 @@ export interface DebugState {
   ghost: { active: boolean; seed: number; score: number; samples: number; recorded: number; visible: boolean };
   express: { id: number; z: number; timer: number }[];
   dailyLog: Record<string, number>;
+  district: string;
+  quality: { level: string; resolved: { level: string; pixelRatio: number; snowScale: number; vfxScale: number } };
 }
 
 export async function trackErrors(page: Page) {
@@ -128,6 +130,8 @@ export async function debugState(page: Page): Promise<DebugState> {
       ghost: d.ghost,
       express: d.express,
       dailyLog: d.dailyLog,
+      district: d.district,
+      quality: d.quality,
     };
   });
 }

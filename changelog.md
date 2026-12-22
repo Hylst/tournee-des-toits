@@ -1,5 +1,13 @@
 # Changelog de La Tournée des Toits
 
+## 2.3.0 (22/12/2026)
+
+- Qualité graphique Automatique, Basse, Moyenne ou Haute : pixel ratio plafonné, densité de neige et budget de particules VFX, choix persisté dans les réglages.
+- Quartiers enrichis : grande roue illuminée au Marché, cathédrale à vitraux en Vieille ville, péniches gelées et grues aux Quais, bannière d'entrée de quartier et brouillard teinté par quartier.
+- Traîneau vivant : la hotte se vide visiblement au fil des livraisons, la lanterne réagit au combo et au boost, la traînée reprend la teinte de la livrée.
+- Lueur chaude des cheminées sur la neige et skyline lointaine à fenêtres scintillantes.
+- Image Open Graph et capture plateforme régénérées ; 74 tests Vitest et 17 E2E Playwright, build 1036 Ko (281 Ko gzip).
+
 ## 2.2.0 (22/12/2026)
 
 - Contrats de tournée : trois objectifs déterministes par graine, validés en direct avec bonus, affichés en pause et au bilan.

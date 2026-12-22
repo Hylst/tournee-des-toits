@@ -1,7 +1,7 @@
 {
   "name": "tournee-des-toits",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "La Tournée des Toits : drift sur neige et livraisons du Père Noël sur les toits.",
   "type": "module",
   "license": "AGPL-3.0-or-later",

@@ -34,6 +34,8 @@ tournee-des-toits-game-development/
 │       ├── contracts.ts
 │       ├── daily.ts
 │       ├── ghost.ts
+│       ├── quality.ts
+│       ├── quality.test.ts
 │       ├── ProceduralAudioSynth.ts
 │       ├── SleighModel.ts
 │       ├── SleighPhysicsEngine.ts
@@ -77,6 +79,7 @@ tournee-des-toits-game-development/
 - `ghost.ts` : échantillonnage compact du meilleur tour, interpolation de position et de cap, validation des sauvegardes.
 - `cosmetics.ts` : quatre livrées de traîneau (palettes de matériaux) débloquées par nombre de trophées.
 - `GhostView.ts` : traîneau spectral translucide affiché pendant une tentative sur la graine du record.
+- `quality.ts` : résolution des presets graphiques (pixel ratio, échelle de neige, échelle des particules VFX) avec choix automatique mobile ou bureau.
 - `save.ts` : lecture et écriture défensives de `tournee-des-toits-v1` en version 3, migrations automatiques depuis la v1 (record, son) et la v2 (volumes, top 5, statistiques, trophées), options de commandes et tutoriel.
 - `gameplay.ts` : logique pure des étoiles et vœux, figures, climax, quartiers, modes et graine du Défi du jour.
 - `progression.ts` : 14 trophées, évaluation par tournée et mise à jour des records, top 5 et statistiques.

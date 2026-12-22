@@ -3,8 +3,8 @@
 //  difficulté adaptative. États : TITLE_ORBIT → COUNTDOWN → PLAYING ⇄ HITSTOP → TIME_OVER
 // ============================================================================
 import * as THREE from 'three';
-import { FIXED_DELTA, clamp, damp, lerp, v3, type ChimneyData, type GameMode, type GameStateName, type SleighInput, type StarData, type Vec3 } from './core';
-import { EXPRESS_DURATION, EXPRESS_FIRST, EXPRESS_PERIOD, STORM_GRAPPINS, TrickTracker, WishMeter, dailySeed, localDateKey, pickWishEffect, shouldSpawnExpress, shouldStartClimax, type WishEffect } from './gameplay';
+import { CHUNK_PITCH, FIXED_DELTA, clamp, damp, lerp, v3, type ChimneyData, type District, type GameMode, type GameStateName, type SleighInput, type StarData, type Vec3 } from './core';
+import { EXPRESS_DURATION, EXPRESS_FIRST, EXPRESS_PERIOD, STORM_GRAPPINS, TrickTracker, WishMeter, dailySeed, districtForChunk, localDateKey, pickWishEffect, shouldSpawnExpress, shouldStartClimax, type WishEffect } from './gameplay';
 import { recordRun } from './progression';
 import { SleighPhysicsEngine, type PhysEvent, type SleighState } from './SleighPhysicsEngine';
 import { VerticalCityGenerator } from './VerticalCityGenerator';
@@ -14,16 +14,18 @@ import { ProceduralAudioSynth } from './ProceduralAudioSynth';
 import { UIManager, rankFor, type HudState, type RadarBlip, type SettingKey, type TouchAction } from './UIManager';
 import { Atmosphere, buildEnvironmentMap } from './Atmosphere';
 import { SleighModel } from './SleighModel';
-import { defaultSave, readSave, writeSave, type SaveData } from './save';
+import { defaultSave, readSave, writeSave, type QualityLevel, type SaveData } from './save';
 import { mapGamepad, mergeSteer, type GamepadInput, type GamepadSnapshot } from './controls';
 import { ContractTracker, makeContracts, type ContractDef } from './contracts';
 import { GHOST_MAX_SAMPLES, GHOST_SAMPLE_INTERVAL, appendGhostSample, type GhostRun, type GhostSample } from './ghost';
-import { skinById, skinUnlocked, type SleighSkin } from './cosmetics';
+import { skinById, skinUnlocked, type SleighSkin, type SkinDef } from './cosmetics';
+import { resolveQuality, type QualitySettings } from './quality';
 import { GhostView } from './GhostView';
 
 const START_Z = -4;
 const RUN_TIME = 60;
 const TIER_TINT = [0xcfe6ff, 0x6ab4ff, 0xffa040, 0xc890ff];
+const DISTRICT_LABELS: Record<District, string> = { marche: 'MARCHÉ DE NOËL', vieille: 'VIEILLE VILLE', quais: 'QUAIS GELÉS' };
 const TUTORIAL_TIPS = [
   'Drift : maintiens Shift ou le bouton Drift en tournant pour monter les trois paliers.',
   'Saut : Espace ou Sauter. Saute sur une guirlande pour grinder et gagner du turbo.',
@@ -117,6 +119,9 @@ export class GameEngine {
   private ghostView!: GhostView;
   private nextExpressAt = EXPRESS_FIRST;
   private pendingSeed: number | null = null;
+  private quality!: QualitySettings;
+  private currentDistrict: District = 'marche';
+  private currentSkin: SkinDef = skinById('classic');
 
   // scratch
   private tmpV = new THREE.Vector3();
@@ -167,7 +172,9 @@ export class GameEngine {
     this.w = container.clientWidth || window.innerWidth;
     this.h = container.clientHeight || window.innerHeight;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)').matches : false;
+    this.quality = resolveQuality(this.save.quality, window.devicePixelRatio || 1, this.w, coarse);
+    this.renderer.setPixelRatio(this.quality.pixelRatio);
     this.renderer.setSize(this.w, this.h);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
@@ -190,6 +197,7 @@ export class GameEngine {
     this.ballistics = new BallisticsAndChimneys(this.city, this.vfx);
     this.scene.add(this.ballistics.group);
     this.vfx.resize(this.w, this.h);
+    this.applyQuality();
 
     this.ui = new UIManager(container, {
       onStart: () => this.startFromTitle(),
@@ -208,6 +216,7 @@ export class GameEngine {
       onSelectSkin: (skin) => this.selectSkin(skin),
       onGhostChallenge: () => this.startGhostChallenge(),
       onReplaySeed: () => this.replaySeed(),
+      onQuality: (level) => this.setQuality(level),
       onUi: (kind) => this.audio.ui(kind),
     });
 
@@ -259,7 +268,23 @@ export class GameEngine {
   private applySkin() {
     const skin = skinById(this.save.skin);
     const unlocked = skinUnlocked(skin.id, this.save.trophies.length);
-    this.model.setSkin(unlocked ? skin : skinById('classic'));
+    this.currentSkin = unlocked ? skin : skinById('classic');
+    this.model.setSkin(this.currentSkin);
+  }
+
+  private applyQuality() {
+    const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)').matches : false;
+    this.quality = resolveQuality(this.save.quality, window.devicePixelRatio || 1, this.w, coarse);
+    this.renderer.setPixelRatio(this.quality.pixelRatio);
+    this.renderer.setSize(this.w, this.h);
+    this.atmosphere.setQuality(this.quality.snowScale);
+    this.vfx.setQuality(this.quality.vfxScale);
+  }
+
+  private setQuality(level: QualityLevel) {
+    this.save = writeSave({ ...this.save, quality: level });
+    this.applyQuality();
+    this.ui.applySettings(this.save);
   }
 
   private selectSkin(skin: SleighSkin) {
@@ -488,6 +513,12 @@ export class GameEngine {
         },
         get dailyLog() {
           return { ...engine.save.dailyLog };
+        },
+        get district() {
+          return engine.currentDistrict;
+        },
+        get quality() {
+          return { level: engine.save.quality, resolved: { ...engine.quality } };
         },
         get stars() {
           return engine.starsCollected;
@@ -742,7 +773,7 @@ export class GameEngine {
   private onResize = () => {
     this.w = this.container.clientWidth || window.innerWidth;
     this.h = this.container.clientHeight || window.innerHeight;
-    this.renderer.setSize(this.w, this.h);
+    this.applyQuality();
     this.vfx.resize(this.w, this.h);
   };
 
@@ -842,6 +873,8 @@ export class GameEngine {
     }
     this.city.difficulty = 0;
     this.city.reset(this.lastSeed);
+    this.currentDistrict = 'marche';
+    this.atmosphere.setDistrict('marche');
     this.contracts = new ContractTracker(makeContracts(this.lastSeed));
     this.ghostSamples = [];
     this.ghostClock = 0;
@@ -1083,6 +1116,12 @@ export class GameEngine {
       if (this.mode === 'tempete') this.timeLeft += dt;
       else this.timeLeft -= dt;
       if (this.fever) this.runFeverTime += dt;
+      const district = districtForChunk(Math.floor(Math.max(0, -s.z / CHUNK_PITCH)));
+      if (district !== this.currentDistrict) {
+        this.currentDistrict = district;
+        this.atmosphere.setDistrict(district);
+        this.ui.showDistrict(DISTRICT_LABELS[district]);
+      }
       const hasExpress = this.city.chimneys.some((c) => c.express && !c.done);
       if (shouldSpawnExpress(this.playTime, this.nextExpressAt, hasExpress)) {
         this.nextExpressAt = this.spawnExpress() ? this.playTime + EXPRESS_PERIOD : this.playTime + 2;
@@ -1694,7 +1733,7 @@ export class GameEngine {
     const feverVis = (this.city.fever = damp(this.city.fever, this.fever ? 1 : 0, 4, real));
 
     // modèle + fantôme du record
-    this.model.update(real, this.time, a, s, throttle, s.steerSm, boostFrac, feverVis);
+    this.model.update(real, this.time, a, s, throttle, s.steerSm, boostFrac, feverVis, this.delivered);
     this.ghostView.update(
       this.time,
       this.playTime,
@@ -1752,7 +1791,7 @@ export class GameEngine {
     // VFX continus
     if (simDt > 0) this.emitContinuous(simDt, boostFrac);
     vfx.update(simDt, this.h);
-    const tint = s.boostTimer > 0 ? TIER_TINT[s.boostTier] : s.drifting ? TIER_TINT[s.driftTier] : 0xcfe6ff;
+    const tint = s.boostTimer > 0 ? TIER_TINT[s.boostTier] : s.drifting ? TIER_TINT[s.driftTier] : this.currentSkin.trail;
     vfx.drawSpeedLines(clamp((s.speed - 34) / 30, 0, 1) * 0.9 + (s.grind ? 0.35 : 0), this.time, tint);
 
     // audio

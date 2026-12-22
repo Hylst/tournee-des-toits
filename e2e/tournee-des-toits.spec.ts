@@ -763,3 +763,38 @@ test("colis express, fantome du record et rejouer la meme ville", async ({ page 
   expect(tracker.errors).toEqual([]);
   expect(tracker.external).toEqual([]);
 });
+
+
+test("qualite graphique persistee et resolution appliquee", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await page.getByRole("button", { name: "RÉGLAGES" }).click();
+  const selectSize = await page.locator("#qualitySelect").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { h: r.height, options: (el as HTMLSelectElement).options.length };
+  });
+  expect(selectSize.h).toBeGreaterThanOrEqual(44);
+  expect(selectSize.options).toBe(4);
+  await page.locator("#qualitySelect").selectOption("low");
+  await page.getByRole("button", { name: "Fermer les réglages" }).click();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
+  expect(saved.quality).toBe("low");
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  const st = await debugState(page);
+  expect(st.quality.level).toBe("low");
+  expect(st.quality.resolved.level).toBe("low");
+  expect(st.quality.resolved.pixelRatio).toBe(1);
+  expect(st.district).toBe("marche");
+  await page.keyboard.press("KeyP");
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 3_000 }).toBe("PAUSED");
+  await page.getByRole("button", { name: "Quitter vers le titre" }).click();
+  await page.getByRole("button", { name: "RÉGLAGES" }).click();
+  await expect(page.locator("#qualitySelect")).toHaveValue("low");
+  await page.locator("#qualitySelect").selectOption("auto");
+  await page.getByRole("button", { name: "Fermer les réglages" }).click();
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
+  expect(restored.quality).toBe("auto");
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+});

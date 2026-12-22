@@ -1,5 +1,15 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 2.3.0
+
+### Graphismes et performance
+- ✅ Qualité graphique Automatique, Basse, Moyenne ou Haute (pixel ratio, densité de neige, particules VFX), persistée et appliquée à chaud
+- ✅ Grande roue illuminée et animée au Marché de Noël, cathédrale à vitraux en Vieille ville, péniches gelées et grues aux Quais gelés
+- ✅ Bannière d'entrée de quartier et brouillard teinté par quartier (Marché, Vieille ville, Quais)
+- ✅ Hotte qui se vide au fil des livraisons, lanterne réactive au combo et au boost, traînée teintée par la livrée
+- ✅ Lueur chaude des cheminées sur la neige et skyline lointaine à fenêtres scintillantes
+- ✅ Image Open Graph et capture plateforme régénérées, 74 tests Vitest et 17 E2E Playwright
+
 ## Version 2.2.0
 
 ### Gameplay et progression

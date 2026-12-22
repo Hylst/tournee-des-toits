@@ -1988,3 +1988,56 @@ body,
   color: #ffd34d;
   white-space: nowrap;
 }
+
+/* ====================================================================== LOT 3 : QUALITE, QUARTIERS */
+.select-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  margin: 8px 0 6px;
+}
+#qualitySelect {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: #fff;
+  background: rgba(6, 14, 32, 0.85);
+  border: 2px solid #00f0ff;
+  border-radius: 8px;
+}
+#qualitySelect:focus-visible {
+  outline: 2px solid #ffd34d;
+  outline-offset: 2px;
+}
+.district-banner {
+  position: absolute;
+  left: 50%;
+  top: 27%;
+  transform: translateX(-50%) skewX(-8deg);
+  z-index: 8;
+  padding: 8px 20px;
+  background: rgba(6, 14, 32, 0.78);
+  border-left: 4px solid #ffd34d;
+  border-right: 4px solid #ffd34d;
+  color: #ffe2a0;
+  font-size: clamp(14px, 2.6vw, 24px);
+  font-style: italic;
+  letter-spacing: 0.22em;
+  text-shadow: 2px 2px 0 #0a1230, 0 0 16px rgba(255, 211, 77, 0.55);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.district-banner.on {
+  animation: districtIn 3.1s ease-out both;
+}
+@keyframes districtIn {
+  0% { opacity: 0; transform: translateX(-50%) skewX(-8deg) translateY(10px); }
+  12% { opacity: 1; transform: translateX(-50%) skewX(-8deg) translateY(0); }
+  72% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(-50%) skewX(-8deg) translateY(-12px); }
+}

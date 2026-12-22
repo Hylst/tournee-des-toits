@@ -4,6 +4,10 @@ import { SKINS, availableSkins, skinById, skinUnlocked } from "./cosmetics";
 describe("livrees du traineau", () => {
   it("propose quatre palettes dont la classique debloquee d office", () => {
     expect(SKINS).toHaveLength(4);
+    for (const skin of SKINS) {
+      expect(typeof skin.trail).toBe('number');
+      expect(typeof skin.lantern).toBe('number');
+    }
     expect(skinById("classic").name).toBe("Rouge classique");
     expect(skinById("inconnue").id).toBe("classic");
     expect(skinById(null).id).toBe("classic");

@@ -62,6 +62,7 @@ export class ParticleSystem {
   private colA: Float32Array;
   private shapeA: Float32Array;
   private geo = new THREE.BufferGeometry();
+  quality = 1;
 
   constructor(capacity: number, additive: boolean) {
     const n = (this.n = capacity);
@@ -102,6 +103,7 @@ export class ParticleSystem {
   }
 
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, col0: number, col1: number, grav = 0, drag = 0, shape = 0, alpha = 1) {
+    if (this.quality < 1 && Math.random() > this.quality) return;
     const i = this.head;
     this.head = (this.head + 1) % this.n;
     this.px[i] = x;
@@ -315,6 +317,12 @@ export class VFXAndCameraRig {
 
   dispose() {
     this.lines.remove();
+  }
+
+  setQuality(scale: number) {
+    const q = Number.isFinite(scale) ? Math.max(0.1, Math.min(1, scale)) : 1;
+    this.add.quality = q;
+    this.norm.quality = q;
   }
 
   resize(w: number, h: number) {

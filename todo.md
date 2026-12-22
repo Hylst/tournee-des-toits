@@ -1,5 +1,13 @@
 # TODO de La Tournée des Toits
 
+## Graphismes et performance 2.3.0 (22/12/2026)
+
+- [x] Qualité graphique Automatique, Basse, Moyenne, Haute : pixel ratio, neige, VFX.
+- [x] Quartiers enrichis : grande roue, cathédrale et vitraux, péniches et grues, bannière et brouillard par quartier.
+- [x] Traîneau vivant : hotte qui se vide, lanterne réactive, traînée teintée par la livrée.
+- [x] Lueurs de cheminées sur la neige et skyline lointaine.
+- [x] Image Open Graph et capture régénérées.
+
 ## Gameplay et progression 2.2.0 (22/12/2026)
 
 - [x] Contrats de tournée déterministes, suivi en direct, affichage en pause et au bilan.

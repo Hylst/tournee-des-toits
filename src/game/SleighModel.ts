@@ -38,6 +38,8 @@ export class SleighModel {
   private trimMat!: THREE.MeshStandardMaterial;
   private lanternGlassMat!: THREE.MeshBasicMaterial;
   private lanternGlowMat!: THREE.MeshBasicMaterial;
+  private sack!: THREE.Mesh;
+  private sackGifts: THREE.Mesh[] = [];
 
   constructor(env: THREE.Texture | null) {
     const rng = new Rng(99);
@@ -171,7 +173,15 @@ export class SleighModel {
     const sack = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), sackMat);
     sack.scale.set(0.78, 0.62, 0.85);
     sack.position.set(0, 1.35, 1.3);
+    this.sack = sack;
     this.tilt.add(sack);
+    for (let i = 0; i < 3; i++) {
+      const gift = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.4, 0.44), i === 0 ? goldMat : i === 1 ? redSuit : sackMat);
+      gift.position.set((i - 1) * 0.38, 1.86 + (i % 2) * 0.08, 1.16 + (i === 1 ? 0.12 : 0));
+      gift.rotation.y = i * 0.5;
+      this.tilt.add(gift);
+      this.sackGifts.push(gift);
+    }
     const palette = [0xd94d4d, 0x3a9d5d, 0xe8b33b, 0x3f7be0, 0xb04fd9, 0x40d0c0];
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + rng.range(-0.2, 0.2);
@@ -308,7 +318,7 @@ export class SleighModel {
   }
 
   /** interpolation de rendu + animations (réacteurs, Père Noël, tonneau, inclinaisons) */
-  update(dt: number, t: number, alpha: number, s: SleighState, throttle: boolean, steer: number, boostFrac: number, fever = 0) {
+  update(dt: number, t: number, alpha: number, s: SleighState, throttle: boolean, steer: number, boostFrac: number, fever = 0, delivered = 0) {
     const x = lerp(s.px, s.x, alpha);
     const y = lerp(s.py, s.y, alpha);
     const z = lerp(s.pz, s.z, alpha);
@@ -380,7 +390,14 @@ export class SleighModel {
       this.reindeer.position.y = Math.sin(t * 3.2) * 0.12;
       this.reindeer.position.z = Math.sin(t * 2.3) * 0.16;
     }
-    this.lanternGlow.scale.setScalar(0.95 + 0.12 * Math.sin(t * 6.5));
+    this.lanternGlow.scale.setScalar(0.95 + 0.12 * Math.sin(t * 6.5) + 0.25 * this.feverVis + 0.16 * boostFrac);
+    // la hotte se vide visiblement au fil des livraisons
+    const load = clamp(1 - delivered / 14, 0.35, 1);
+    this.sack.scale.set(0.78 * (0.72 + 0.28 * load), 0.62 * load, 0.85 * (0.72 + 0.28 * load));
+    this.sack.position.y = 1.35 - (1 - load) * 0.2;
+    for (let i = 0; i < this.sackGifts.length; i++) {
+      this.sackGifts[i].visible = delivered < (i + 1) * 4;
+    }
 
     // ombre
     const hh = y - s.groundY;

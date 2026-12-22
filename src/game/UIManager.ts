@@ -6,7 +6,7 @@ import type { ChimneyType, GameMode, Vec3 } from './core';
 import { MODE_INFO, WISH_NEEDED, localDateKey } from './gameplay';
 import { TROPHIES } from './progression';
 import type { UiSound } from './ProceduralAudioSynth';
-import type { SaveData } from './save';
+import type { QualityLevel, SaveData } from './save';
 import { DAILY_THRESHOLDS, dailyMedal, dailyStreak, recentDays, type DailyMedal } from './daily';
 import { SKINS, skinUnlocked, type SleighSkin } from './cosmetics';
 
@@ -155,6 +155,7 @@ const TEMPLATE = /* html */ `
   <div id="popups"></div>
   <div class="fever" id="feverBanner">✦ MODE FÉERIE ×2 ✦</div>
   <div class="climax" id="climaxBanner">DERNIÈRE TOURNÉE !</div>
+  <div class="district-banner" id="districtBanner" aria-live="polite"></div>
   <div class="countdown" id="countdown"></div>
   <div class="invuln" id="invBanner">ULTRA-BOOST · INVINCIBLE</div>
 
@@ -287,6 +288,14 @@ const TEMPLATE = /* html */ `
     <input type="range" id="musicVol" min="0" max="100" step="5" value="100" aria-label="Volume de la musique" />
     <label class="slider-row" for="sfxVol">Effets <span id="sfxVolVal">100 %</span></label>
     <input type="range" id="sfxVol" min="0" max="100" step="5" value="100" aria-label="Volume des effets" />
+    <h3 class="panel-sub">AFFICHAGE</h3>
+    <label class="select-row" for="qualitySelect">Qualité graphique</label>
+    <select id="qualitySelect">
+      <option value="auto">Automatique</option>
+      <option value="low">Basse</option>
+      <option value="medium">Moyenne</option>
+      <option value="high">Haute</option>
+    </select>
     <h3 class="panel-sub">COMMANDES</h3>
     <label class="check-row" for="optSteerAnalog"><input type="checkbox" id="optSteerAnalog" /><span>Pilotage tactile par glissement</span></label>
     <label class="check-row" for="optAutoAccel"><input type="checkbox" id="optAutoAccel" /><span>Accélération automatique</span></label>
@@ -376,6 +385,8 @@ export class UIManager {
   private dailyGrid!: HTMLElement;
   private dailyNote!: HTMLElement;
   private skinList!: HTMLElement;
+  private qualitySelect!: HTMLSelectElement;
+  private districtBanner!: HTMLElement;
 
   constructor(
     private root: HTMLElement,
@@ -396,6 +407,7 @@ export class UIManager {
       onSelectSkin: (skin: SleighSkin) => void;
       onGhostChallenge: () => void;
       onReplaySeed: () => void;
+      onQuality: (quality: QualityLevel) => void;
       onUi?: (kind: UiSound) => void;
     },
   ) {
@@ -467,6 +479,8 @@ export class UIManager {
     this.dailyGrid = this.el('dailyGrid');
     this.dailyNote = this.el('dailyNote');
     this.skinList = this.el('skinList');
+    this.qualitySelect = this.el('qualitySelect') as unknown as HTMLSelectElement;
+    this.districtBanner = this.el('districtBanner');
 
     // pools DOM
     const mk = (parent: string, cls: string, n: number, arr: HTMLElement[], html = '') => {
@@ -549,6 +563,10 @@ export class UIManager {
     bindOpt(this.optLeftHanded, 'leftHanded');
     bindOpt(this.optVibration, 'vibration');
     bindOpt(this.optShowGhost, 'showGhost');
+    this.qualitySelect.addEventListener('change', () => {
+      this.handlers.onUi?.('click');
+      this.handlers.onQuality(this.qualitySelect.value as QualityLevel);
+    });
     this.el('ghostBtn').addEventListener('click', () => {
       this.handlers.onUi?.('start');
       this.handlers.onGhostChallenge();
@@ -692,6 +710,7 @@ export class UIManager {
     this.optLeftHanded.checked = save.leftHanded;
     this.optVibration.checked = save.vibration;
     this.optShowGhost.checked = save.showGhost;
+    this.qualitySelect.value = save.quality;
     this.wrap.classList.toggle('left-handed', save.leftHanded);
     for (const btn of Array.from(this.root.querySelectorAll<HTMLElement>('[data-touch="left"], [data-touch="right"]'))) {
       btn.hidden = save.steerAnalog;
@@ -735,6 +754,13 @@ export class UIManager {
     }
     this.pauseContracts.append(title, ul);
     this.pauseContracts.hidden = false;
+  }
+
+  showDistrict(text: string) {
+    this.districtBanner.textContent = text;
+    this.districtBanner.classList.remove('on');
+    void this.districtBanner.offsetWidth;
+    this.districtBanner.classList.add('on');
   }
 
   showTip(text: string) {
