@@ -14,7 +14,8 @@ tournee-des-toits-game-development/
 │   │   ├── ambiance-hiver.mp3
 │   │   ├── fanfare-victoire.mp3
 │   │   ├── mode-feerie.mp3
-│   │   └── nuit-polaire.mp3
+│   │   ├── nuit-polaire.mp3
+│   │   └── tempete.mp3
 │   ├── favicon.png
 │   ├── icon.webp
 │   └── og-image.png
@@ -90,7 +91,7 @@ tournee-des-toits-game-development/
 - `SleighModel.ts` : traîneau à réaction et Père Noël procéduraux.
 - `Atmosphere.ts` : ciel avec aurores boréales et étoiles filantes, lune, sol urbain, neige, lumières, palette Féerie et environnement réfléchi.
 - `VFXAndCameraRig.ts` : caméra, secousses, speed lines, particules, débris, anneaux, grappin visuel.
-- `ProceduralAudioSynth.ts` : bus et compresseur maître, réverbération à convolution, moteur, glace, grind, vent, effets, chargement des MP3 locaux, bascule Nuit polaire et Mode Féerie, fanfare et repli musical synthétisé en Web Audio.
-- `UIManager.ts` : HUD, écrans titre, pause et bilan, sélecteur de mode, carnet, réglages de volumes et de commandes, conseils de première tournée, commandes tactiles dont le pad de glissement analogique, radar, réticule, popups.
+- `ProceduralAudioSynth.ts` : bus et compresseur maître, réverbération à convolution, moteur, glace, grind, vent, effets, chargement des cinq MP3 locaux, piste de base Nuit polaire ou Tempête, bascule Mode Féerie, ducking, panoramique des clochettes, carillons de quartier et de colis express, fanfare et repli musical synthétisé en Web Audio.
+- `UIManager.ts` : HUD, écrans titre, pause et bilan, sélecteur de mode, carnet, réglages de volumes musique, effets et ambiance, de qualité et de commandes, conseils de première tournée, commandes tactiles dont le pad de glissement analogique, radar, réticule, popups.
 - `GameEngine.ts` : boucle à pas fixe, entrées clavier, souris, tactiles et manette, pause et auto-pause, états, modes Tournée, Tempête et Défi du jour, tutoriel contextuel, score, combo, mode Féerie, sauvegarde, API de test `?debug`.
 - `App.tsx` : monte le moteur dans un repère `<main>` et affiche le repli WebGL.

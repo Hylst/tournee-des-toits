@@ -288,6 +288,8 @@ const TEMPLATE = /* html */ `
     <input type="range" id="musicVol" min="0" max="100" step="5" value="100" aria-label="Volume de la musique" />
     <label class="slider-row" for="sfxVol">Effets <span id="sfxVolVal">100 %</span></label>
     <input type="range" id="sfxVol" min="0" max="100" step="5" value="100" aria-label="Volume des effets" />
+    <label class="slider-row" for="ambVol">Ambiance <span id="ambVolVal">100 %</span></label>
+    <input type="range" id="ambVol" min="0" max="100" step="5" value="100" aria-label="Volume de l'ambiance" />
     <h3 class="panel-sub">AFFICHAGE</h3>
     <label class="select-row" for="qualitySelect">Qualité graphique</label>
     <select id="qualitySelect">
@@ -360,8 +362,10 @@ export class UIManager {
   private top5List!: HTMLElement;
   private musicSlider!: HTMLInputElement;
   private sfxSlider!: HTMLInputElement;
+  private ambSlider!: HTMLInputElement;
   private musicVal!: HTMLElement;
   private sfxVal!: HTMLElement;
+  private ambVal!: HTMLElement;
   private resKicker!: HTMLElement;
   private resTrophies!: HTMLElement;
   private lastPanelOpener: HTMLElement | null = null;
@@ -395,7 +399,7 @@ export class UIManager {
       onRestart: () => void;
       onMenu: () => void;
       onSelectMode: (mode: GameMode) => void;
-      onVolume: (kind: 'music' | 'sfx', value: number) => void;
+      onVolume: (kind: 'music' | 'sfx' | 'ambience', value: number) => void;
       onMute: () => boolean;
       onTouch: (action: TouchAction, pressed: boolean) => void;
       onPause: () => void;
@@ -456,8 +460,10 @@ export class UIManager {
     this.top5List = this.el('top5List');
     this.musicSlider = this.el('musicVol') as unknown as HTMLInputElement;
     this.sfxSlider = this.el('sfxVol') as unknown as HTMLInputElement;
+    this.ambSlider = this.el('ambVol') as unknown as HTMLInputElement;
     this.musicVal = this.el('musicVolVal');
     this.sfxVal = this.el('sfxVolVal');
+    this.ambVal = this.el('ambVolVal');
     this.resKicker = this.el('resKicker');
     this.resTrophies = this.el('resTrophies');
     this.modeButtons = Array.from(this.root.querySelectorAll<HTMLButtonElement>('.mode-btn'));
@@ -598,6 +604,11 @@ export class UIManager {
       const v = Math.max(0, Math.min(100, Number(this.sfxSlider.value) || 0));
       this.sfxVal.textContent = `${v} %`;
       this.handlers.onVolume('sfx', v / 100);
+    });
+    this.ambSlider.addEventListener('input', () => {
+      const v = Math.max(0, Math.min(100, Number(this.ambSlider.value) || 0));
+      this.ambVal.textContent = `${v} %`;
+      this.handlers.onVolume('ambience', v / 100);
     });
     window.addEventListener('keydown', this.onWindowKey);
     this.muteBtn.addEventListener('click', (e) => {
@@ -919,10 +930,13 @@ export class UIManager {
     this.renderCarnet(state.save);
     const mv = Math.round(state.save.musicVolume * 100);
     const sv = Math.round(state.save.sfxVolume * 100);
+    const av = Math.round(state.save.ambienceVolume * 100);
     this.musicSlider.value = String(mv);
     this.sfxSlider.value = String(sv);
+    this.ambSlider.value = String(av);
     this.musicVal.textContent = `${mv} %`;
     this.sfxVal.textContent = `${sv} %`;
+    this.ambVal.textContent = `${av} %`;
     this.applySettings(state.save);
   }
 

@@ -1,5 +1,11 @@
 # TODO de La Tournée des Toits
 
+## Audio 2.4.0 (22/12/2026)
+
+- [x] Piste Tempête locale (Stable Audio 3, 54 s, -16 LUFS), piste de base du mode Tempête, provenance mise à jour.
+- [x] Ducking de la musique, panoramique des clochettes selon le cap, carillons de colis express et de quartier.
+- [x] Curseur Ambiance séparé, sauvegarde v3 étendue.
+
 ## Graphismes et performance 2.3.0 (22/12/2026)
 
 - [x] Qualité graphique Automatique, Basse, Moyenne, Haute : pixel ratio, neige, VFX.

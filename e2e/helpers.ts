@@ -34,6 +34,7 @@ export interface DebugState {
     muted: boolean;
     musicVolume: number;
     sfxVolume: number;
+    ambienceVolume: number;
     bestTempete: number;
     bestDefi: number;
     daily: { date: string; score: number };
@@ -51,7 +52,7 @@ export interface DebugState {
     dailyLog: Record<string, number>;
     ghosts: Record<string, { mode: string; seed: number; score: number; dateKey: string; samples: { t: number; x: number; y: number; z: number; h: number }[] }>;
   };
-  audio: { state: string; mode: string; loaded: string[]; musicWanted: boolean; playing: boolean; fever: boolean; muted: boolean; musicVolume: number; sfxVolume: number; paused: boolean };
+  audio: { state: string; mode: string; loaded: string[]; musicWanted: boolean; playing: boolean; fever: boolean; muted: boolean; musicVolume: number; sfxVolume: number; ambienceVolume: number; paused: boolean; baseTrack: string };
   touch: { left: boolean; right: boolean; throttle: boolean; brake: boolean; drift: boolean };
   touchSteer: number;
   steer: number;

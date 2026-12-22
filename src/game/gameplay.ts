@@ -135,3 +135,12 @@ export const EXPRESS_DURATION = 12;
 export function shouldSpawnExpress(playTime: number, nextAt: number, hasActive: boolean): boolean {
   return !hasActive && Number.isFinite(playTime) && Number.isFinite(nextAt) && playTime >= nextAt;
 }
+
+/** Position stéréo (-0.8 gauche à +0.8 droite) d'une cible relative au cap du traîneau. */
+export function spatialPan(dx: number, dz: number, heading: number): number {
+  if (!Number.isFinite(dx) || !Number.isFinite(dz) || !Number.isFinite(heading)) return 0;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.01) return 0;
+  const right = dx * Math.cos(heading) - dz * Math.sin(heading);
+  return Math.max(-0.8, Math.min(0.8, right / Math.max(4, dist)));
+}

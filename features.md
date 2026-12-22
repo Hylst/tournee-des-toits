@@ -1,5 +1,15 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 2.4.0
+
+### Audio et musique
+- ✅ Cinquième piste locale Tempête (132 BPM, boucle 54 s, -16 LUFS) dédiée au mode Tempête sans fin, avec bascule Mode Féerie au combo x8
+- ✅ Ducking de la musique sous la fanfare et les vœux, mix dynamique et fondu de pause
+- ✅ Clochettes de livraison, de boîte aux lettres et d'étoile panoramisées selon le cap du traîneau
+- ✅ Carillon d'alerte et fanfare courte du colis express, carillon discret d'entrée de quartier
+- ✅ Troisième curseur Ambiance séparé de la musique et des effets, persisté en sauvegarde v3
+- ✅ Provenance complétée, 75 tests Vitest et 17 E2E Playwright
+
 ## Version 2.3.0
 
 ### Graphismes et performance

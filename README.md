@@ -56,7 +56,7 @@ tournee-des-toits-game-development/
 ├── playwright.config.ts
 ├── vitest.config.mts
 ├── public/                  # favicon, icône Apple, icon.webp, og-image.png
-│   └── audio/               # 4 MP3 locaux : nuit-polaire, mode-feerie, ambiance-hiver, fanfare-victoire
+│   └── audio/               # 5 MP3 locaux : nuit-polaire, mode-feerie, tempete, ambiance-hiver, fanfare-victoire
 ├── src/
 │   ├── App.tsx              # Monte le moteur et le repli WebGL
 │   ├── main.tsx
@@ -99,17 +99,18 @@ npm run build      # build single-file dans dist/
 npx playwright test  # nécessite Chromium (npx playwright install chromium)
 ```
 
-Le build final tient dans un seul fichier `dist/index.html` d'environ 1036 Ko (281 Ko gzip), avec les quatre fichiers publics et les quatre MP3 de `audio/` (2,3 Mo) copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
+Le build final tient dans un seul fichier `dist/index.html` d'environ 1039 Ko (281 Ko gzip), avec les quatre fichiers publics et les cinq MP3 de `audio/` (3,2 Mo) copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
 
 ## Audio
 
 - **Nuit polaire** : thème principal synthwave de Noël à 124 BPM, boucle de 62 s.
 - **Mode Féerie** : variante haute énergie à 156 BPM, boucle de 54 s, basculée en fondu croisé quand le combo atteint x8.
+- **Tempête** : thème blizzard à 132 BPM, boucle de 54 s, piste de base du mode Tempête sans fin, avec bascule Mode Féerie au combo x8.
 - **Ambiance d'hiver** : vent polaire, rumeur de ville et grelots lointains, boucle de 30 s, présente sur le titre, en jeu et au bilan.
 - **Fanfare de victoire** : jingle de fin de tournée de 5,95 s joué à l'ouverture du bilan.
-- **Effets et moteur** : turbine à quatre couches, glace, grind, cadeaux, boules de neige, cheminées en feu, boosts, tonneaux, grappin, compte à rebours et alertes, enrichis d'une réverbération à convolution procédurale et d'un compresseur maître.
+- **Effets et moteur** : turbine à quatre couches, glace, grind, cadeaux, boules de neige, cheminées en feu, boosts, tonneaux, grappin, compte à rebours et alertes, enrichis d'une réverbération à convolution procédurale et d'un compresseur maître. La musique est duckée sous les jingles, les clochettes de livraison et d'étoile sont panoramisées selon le cap, un carillon d'alerte signale le colis express, un carillon discret marque l'entrée de quartier et les volumes musique, effets et ambiance sont réglables séparément.
 - **Repli** : si un MP3 manque ou ne se décode pas, une musique synthwave synthétisée en Web Audio prend le relais sans erreur.
-- **Provenance** : quatre MP3 générés localement avec Stable Audio 3 (Stability AI Community License), détails dans `AUDIO-PROVENANCE.md`.
+- **Provenance** : cinq MP3 générés localement avec Stable Audio 3 (Stability AI Community License), détails dans `AUDIO-PROVENANCE.md`.
 
 ## Graphismes
 

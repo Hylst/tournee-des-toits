@@ -1,5 +1,13 @@
 # Changelog de La Tournée des Toits
 
+## 2.4.0 (22/12/2026)
+
+- Cinquième piste locale Tempête (Stable Audio 3 Medium, graine 44117, 132 BPM, boucle de 54 s normalisée -16 LUFS), piste de base du mode Tempête sans fin avec bascule Mode Féerie au combo x8.
+- Mix dynamique : ducking de la musique sous les jingles et les vœux, clochettes de livraison, de lettre et d'étoile panoramisées selon le cap du traîneau.
+- Repères sonores : carillon d'alerte et fanfare courte du colis express, carillon discret d'entrée de quartier.
+- Troisième curseur Ambiance séparé de la musique et des effets dans les réglages, sauvegarde v3 étendue.
+- Provenance mise à jour dans `AUDIO-PROVENANCE.md` ; 75 tests Vitest et 17 E2E Playwright, build 1039 Ko (281 Ko gzip) et cinq MP3 (3,2 Mo).
+
 ## 2.3.0 (22/12/2026)
 
 - Qualité graphique Automatique, Basse, Moyenne ou Haute : pixel ratio plafonné, densité de neige et budget de particules VFX, choix persisté dans les réglages.

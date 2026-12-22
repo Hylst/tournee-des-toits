@@ -26,6 +26,7 @@ interface NoiseOpts {
 const TRACK_FILES = {
   normal: 'audio/nuit-polaire.mp3',
   fever: 'audio/mode-feerie.mp3',
+  tempete: 'audio/tempete.mp3',
   ambience: 'audio/ambiance-hiver.mp3',
   fanfare: 'audio/fanfare-victoire.mp3',
 } as const;
@@ -81,9 +82,13 @@ export class ProceduralAudioSynth {
   private sfxVolNode!: GainNode;
   private pauseNode!: GainNode;
   private pauseFilter!: BiquadFilterNode;
+  private duckNode!: GainNode;
+  private ambVolNode!: GainNode;
   private paused = false;
   private musicVol = 1;
   private sfxVol = 1;
+  private ambVol = 1;
+  private baseTrack: 'normal' | 'tempete' = 'normal';
   private reverb!: ConvolverNode;
   private white!: AudioBuffer;
   private pink!: AudioBuffer;
@@ -146,7 +151,9 @@ export class ProceduralAudioSynth {
       muted: this.muted,
       musicVolume: this.musicVol,
       sfxVolume: this.sfxVol,
+      ambienceVolume: this.ambVol,
       paused: this.paused,
+      baseTrack: this.baseTrack,
     };
   }
 
@@ -175,15 +182,21 @@ export class ProceduralAudioSynth {
 
     this.musicVolNode = ctx.createGain();
     this.musicVolNode.gain.value = this.musicVol;
+    this.ambVolNode = ctx.createGain();
+    this.ambVolNode.gain.value = this.ambVol;
     this.pauseFilter = ctx.createBiquadFilter();
     this.pauseFilter.type = 'lowpass';
     this.pauseFilter.frequency.value = 20000;
     this.pauseFilter.Q.value = 0.7;
     this.pauseNode = ctx.createGain();
     this.pauseNode.gain.value = 1;
+    this.duckNode = ctx.createGain();
+    this.duckNode.gain.value = 1;
     this.musicVolNode.connect(this.pauseFilter);
+    this.ambVolNode.connect(this.pauseFilter);
     this.pauseFilter.connect(this.pauseNode);
-    this.pauseNode.connect(this.master);
+    this.pauseNode.connect(this.duckNode);
+    this.duckNode.connect(this.master);
     this.sfxVolNode = ctx.createGain();
     this.sfxVolNode.gain.value = this.sfxVol;
     this.sfxVolNode.connect(this.master);
@@ -201,7 +214,7 @@ export class ProceduralAudioSynth {
     this.engineBus.connect(this.sfxVolNode);
     this.ambienceBus = ctx.createGain();
     this.ambienceBus.gain.value = 0.55;
-    this.ambienceBus.connect(this.musicVolNode);
+    this.ambienceBus.connect(this.ambVolNode);
 
     // réverbération procédurale
     this.reverb = ctx.createConvolver();
@@ -424,7 +437,7 @@ export class ProceduralAudioSynth {
       }),
     ).then(() => {
       if (this.ctx !== ctx) return;
-      const hasMusic = this.buffers.has('normal') && this.buffers.has('fever');
+      const hasMusic = !!this.buffers.get(this.baseTrack) && this.buffers.has('fever');
       if (hasMusic && this.musicWanted) this.startFileMusic();
     });
     return this.loadingPromise;
@@ -432,7 +445,7 @@ export class ProceduralAudioSynth {
 
   private startFileMusic() {
     const ctx = this.ctx;
-    const normal = this.buffers.get('normal');
+    const normal = this.buffers.get(this.baseTrack);
     const fever = this.buffers.get('fever');
     if (!ctx || !normal || !fever || !this.musicWanted) return;
     this.stopFileMusic(0.08);
@@ -538,18 +551,30 @@ export class ProceduralAudioSynth {
     return this.muted;
   }
 
-  /** Volumes separes musique (0..1) et effets (0..1). */
-  setVolumes(music: number, sfx: number) {
+  /** Volumes separes musique, effets et ambiance (0..1). */
+  setVolumes(music: number, sfx: number, ambience = 1) {
     this.musicVol = clamp01(Number.isFinite(music) ? music : 1);
     this.sfxVol = clamp01(Number.isFinite(sfx) ? sfx : 1);
+    this.ambVol = clamp01(Number.isFinite(ambience) ? ambience : 1);
     const c = this.ctx;
     if (!c) return;
     this.musicVolNode.gain.setTargetAtTime(this.musicVol, c.currentTime, 0.04);
     this.sfxVolNode.gain.setTargetAtTime(this.sfxVol, c.currentTime, 0.04);
+    this.ambVolNode.gain.setTargetAtTime(this.ambVol, c.currentTime, 0.04);
   }
 
   getVolumes() {
-    return { music: this.musicVol, sfx: this.sfxVol };
+    return { music: this.musicVol, sfx: this.sfxVol, ambience: this.ambVol };
+  }
+
+  /** Baisse brievement la musique pour laisser passer un jingle ou un effet. */
+  duckMusic(level = 0.45, hold = 0.45) {
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime;
+    this.duckNode.gain.cancelScheduledValues(t);
+    this.duckNode.gain.setTargetAtTime(clamp01(level), t, 0.03);
+    this.duckNode.gain.setTargetAtTime(1, t + Math.max(0.05, hold), 0.2);
   }
 
   // ---------------------------------------------------------------- sons continus
@@ -773,32 +798,51 @@ export class ProceduralAudioSynth {
     this.tone('triangle', 440, 220, 0.08, 0.05);
   }
 
-  /** Arpège de clochettes, +1 demi-ton par palier de combo. */
-  chime(step: number, big = false) {
+  /** Arpege de clochettes, +1 demi-ton par palier de combo, panoramique optionnel. */
+  chime(step: number, big = false, pan = 0) {
     const base = 523.25 * Math.pow(2, step / 12);
     const ratios = big ? [1, 1.25, 1.5, 2, 2.5, 3] : [1, 1.25, 1.5, 2];
     ratios.forEach((r, i) => {
-      this.bell(base * r, i * 0.06, 0.13, 0.6, { pan: i % 2 === 0 ? -0.22 : 0.22, reverb: 0.35 });
+      this.bell(base * r, i * 0.06, 0.13, 0.6, { pan: pan + (i % 2 === 0 ? -0.22 : 0.22), reverb: 0.35 });
       this.tone('sine', base * r * 2, base * r * 2, 0.3, 0.04, i * 0.06, { reverb: 0.3 });
     });
     if (big) {
-      this.bell(base * 2, 0.05, 0.09, 0.85, { reverb: 0.45 });
+      this.bell(base * 2, 0.05, 0.09, 0.85, { pan, reverb: 0.45 });
       this.tone('sawtooth', base / 2, base, 0.3, 0.04, 0, { reverb: 0.3 });
       this.noise(0.35, 'highpass', 5200, 8000, 0.8, 0.035, 0.02, { reverb: 0.35 });
     }
   }
 
+  /** Carillon d'alerte du colis express. */
+  expressAlert(pan = 0) {
+    [880, 1174.66, 1567.98].forEach((f, i) => this.bell(f, i * 0.07, 0.1, 0.45, { pan: pan + (i - 1) * 0.25, reverb: 0.35 }));
+    this.noise(0.22, 'bandpass', 900, 3600, 1.2, 0.12, 0, { reverb: 0.2 });
+  }
+
+  /** Fanfare courte de colis express livre. */
+  expressDelivered(pan = 0) {
+    [1046.5, 1318.51, 1567.98, 2093].forEach((f, i) => this.bell(f, i * 0.05, 0.1, 0.5, { pan: pan + (i - 2) * 0.16, reverb: 0.4 }));
+    this.tone('triangle', 523.25, 1046.5, 0.28, 0.06, 0, { reverb: 0.3 });
+    this.noise(0.25, 'highpass', 5200, 8000, 0.8, 0.04, 0.04, { reverb: 0.3 });
+  }
+
+  /** Carillon discret d'entree de quartier. */
+  districtChime() {
+    [392, 523.25, 659.25].forEach((f, i) => this.bell(f, i * 0.12, 0.055, 0.7, { pan: (i - 1) * 0.2, reverb: 0.5 }));
+  }
+
   /** Petit carillon d'etoile collectee. */
-  star(gold = false) {
+  star(gold = false, pan = 0) {
     const base = gold ? 1318.51 : 1046.5;
-    this.bell(base, 0, 0.07, 0.34, { pan: gold ? 0.25 : -0.15, reverb: 0.4 });
-    this.bell(base * 1.5, 0.045, 0.05, 0.26, { pan: gold ? -0.2 : 0.2, reverb: 0.4 });
+    this.bell(base, 0, 0.07, 0.34, { pan: pan + (gold ? 0.25 : -0.15), reverb: 0.4 });
+    this.bell(base * 1.5, 0.045, 0.05, 0.26, { pan: pan + (gold ? -0.2 : 0.2), reverb: 0.4 });
     this.tone('sine', base * 2, base * 2, 0.14, 0.025, 0.02, { reverb: 0.3 });
     if (gold) this.noise(0.18, 'highpass', 6000, 9000, 0.8, 0.03, 0, { reverb: 0.3 });
   }
 
   /** Arpege de voeu exauce. */
   wish() {
+    this.duckMusic(0.55, 0.5);
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093];
     notes.forEach((f, i) => this.bell(f, i * 0.045, 0.08, 0.5, { pan: (i - 3) * 0.18, reverb: 0.45 }));
     this.tone('sine', 130.81, 523.25, 0.55, 0.08, 0, { reverb: 0.3 });
@@ -944,6 +988,7 @@ export class ProceduralAudioSynth {
   playResults() {
     const c = this.ctx;
     if (!c) return;
+    this.duckMusic(0.4, 0.7);
     if (this.fanfareNode) {
       try {
         this.fanfareNode.stop();
@@ -1000,8 +1045,9 @@ export class ProceduralAudioSynth {
   }
 
   // ---------------------------------------------------------------- musique
-  startMusic() {
+  startMusic(track: 'normal' | 'tempete' = 'normal') {
     this.musicWanted = true;
+    this.baseTrack = track === 'tempete' ? 'tempete' : 'normal';
     if (!this.ctx) return;
     const c = this.ctx;
     if (this.fanfareNode) {
@@ -1013,7 +1059,7 @@ export class ProceduralAudioSynth {
       this.fanfareNode = null;
     }
     this.ambienceBus.gain.setTargetAtTime(0.55, c.currentTime, 0.3);
-    if (this.buffers.has('normal') && this.buffers.has('fever')) {
+    if (this.buffers.get(this.baseTrack) && this.buffers.has('fever')) {
       this.startFileMusic();
       return;
     }

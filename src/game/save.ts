@@ -29,6 +29,7 @@ export interface SaveData {
   muted: boolean;
   musicVolume: number;
   sfxVolume: number;
+  ambienceVolume: number;
   bestTempete: number;
   bestDefi: number;
   daily: { date: string; score: number };
@@ -63,6 +64,7 @@ export function defaultSave(): SaveData {
     muted: false,
     musicVolume: 1,
     sfxVolume: 1,
+    ambienceVolume: 1,
     bestTempete: 0,
     bestDefi: 0,
     daily: { date: "", score: 0 },
@@ -197,6 +199,7 @@ export function parseSave(raw: string | null): SaveData {
       muted: parsed.muted === true,
       musicVolume: toVolume(parsed.musicVolume),
       sfxVolume: toVolume(parsed.sfxVolume),
+      ambienceVolume: toVolume(parsed.ambienceVolume),
       bestTempete: toCount(parsed.bestTempete),
       bestDefi: toCount(parsed.bestDefi),
       daily: parseDaily(parsed.daily),

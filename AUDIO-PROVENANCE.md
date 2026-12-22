@@ -8,6 +8,7 @@ Les musiques, l'ambiance et la fanfare sont générées localement avec **Stable
 | --- | --- | --- | --- | --- | --- | --- |
 | `public/audio/nuit-polaire.mp3` | Stable Audio 3 Medium | 8099 | 64 s | 62 s (fondu croisé 2 s) | -16 LUFS, TP -1,5 dB | MP3 128 kbps, 44,1 kHz stéréo |
 | `public/audio/mode-feerie.mp3` | Stable Audio 3 Medium | 28786 | 56 s | 54 s (fondu croisé 2 s) | -16 LUFS, TP -1,5 dB | MP3 128 kbps, 44,1 kHz stéréo |
+| `public/audio/tempete.mp3` | Stable Audio 3 Medium | 44117 | 56 s | 54 s (fondu croisé 2 s) | -16 LUFS, TP -1,5 dB | MP3 128 kbps, 44,1 kHz stéréo |
 | `public/audio/ambiance-hiver.mp3` | Stable Audio 3 Small-SFX | 71185 | 32 s | 30 s (fondu croisé 2 s) | -24 LUFS, TP -3 dB | MP3 96 kbps, 44,1 kHz stéréo |
 | `public/audio/fanfare-victoire.mp3` | Stable Audio 3 Medium | 52808 | 6 s | 5,95 s (silence de tête retiré, fondu de sortie 0,9 s) | -15 LUFS, TP -1,5 dB | MP3 128 kbps, 44,1 kHz stéréo |
 
@@ -15,6 +16,7 @@ Les musiques, l'ambiance et la fanfare sont générées localement avec **Stable
 
 - **Nuit polaire** : « Loopable festive synthwave video game soundtrack, 124 BPM, C major, instrumental, no vocals, no intro, starts with full band immediately, no outro fade. Groovy bass, electronic drums, jingle bells, catchy synth lead, warm pads, twinkling arpeggios, snowy city night, uplifting arcade energy, polished stereo mix. »
 - **Mode Féerie** : « Continuous high-energy Christmas synthwave fever music loop, 156 BPM, C major, instrumental only, no vocals, no choir, no intro, no fade, full energy from start. Four-on-the-floor drums, aggressive synth bass, soaring lead, rapid arpeggios, sleigh bells, turbocharged festive arcade, clean stereo mix. »
+- **Tempête** : « Driving winter blizzard synthwave video game soundtrack, 132 BPM, D minor, instrumental, no vocals, no intro, starts with full band immediately, no outro fade. Pounding four-on-the-floor drums, icy arpeggios, howling storm wind, sleigh bells, urgent arcade energy, polished stereo mix. »
 - **Ambiance d'hiver** : « Cold winter night ambience on snowy city rooftops, soft howling wind, distant traffic hum, faint faraway sleigh bells, light snow flurries, no music, no voices, stereo, seamless loop. »
 - **Fanfare de victoire** : « Short festive victory fanfare, bright sleigh bells, triumphant synth brass, sparkling chimes, upbeat, 4 seconds, instrumental, no vocals, clean stereo. »
 

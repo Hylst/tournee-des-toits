@@ -179,10 +179,11 @@ test("audio : musiques locales chargees, mode fichier et mute conserve", async (
   await waitForPlaying(page);
   await expect.poll(async () => (await debugState(page)).audio.mode, { timeout: 20_000, intervals: [250, 500] }).toBe("file");
   const state = await debugState(page);
-  expect(state.audio.loaded).toEqual(expect.arrayContaining(["normal", "fever", "ambience", "fanfare"]));
+  expect(state.audio.loaded).toEqual(expect.arrayContaining(["normal", "fever", "tempete", "ambience", "fanfare"]));
   expect(state.audio.state).toBe("running");
+  expect(state.audio.baseTrack).toBe("normal");
   const paths = audioResponses.filter((item) => item.status === 200).map((item) => new URL(item.url).pathname);
-  for (const name of ["nuit-polaire.mp3", "mode-feerie.mp3", "ambiance-hiver.mp3", "fanfare-victoire.mp3"]) {
+  for (const name of ["nuit-polaire.mp3", "mode-feerie.mp3", "tempete.mp3", "ambiance-hiver.mp3", "fanfare-victoire.mp3"]) {
     expect(paths.some((path) => path.endsWith(`/audio/${name}`)), name).toBe(true);
   }
 
@@ -278,7 +279,7 @@ test("modes, tempete, defi du jour, carnet et reglages", async ({ page }) => {
   // reglages : volume musique 40 %, persiste en sauvegarde v2
   await page.getByRole("button", { name: "RÉGLAGES" }).click();
   await expect(page.locator("#settingsPanel")).toBeVisible();
-  for (const selector of ["#musicVol", "#sfxVol"]) {
+  for (const selector of ["#musicVol", "#sfxVol", "#ambVol"]) {
     const box = await page.locator(selector).boundingBox();
     expect(box?.height ?? 0, `${selector} hauteur`).toBeGreaterThanOrEqual(44);
   }
@@ -292,10 +293,17 @@ test("modes, tempete, defi du jour, carnet et reglages", async ({ page }) => {
     input.value = "50";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  await page.locator("#ambVol").evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.value = "70";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   await expect(page.locator("#musicVolVal")).toHaveText("40 %");
   await expect(page.locator("#sfxVolVal")).toHaveText("50 %");
+  await expect(page.locator("#ambVolVal")).toHaveText("70 %");
   await expect.poll(async () => (await debugState(page)).save.musicVolume).toBeCloseTo(0.4, 3);
   await expect.poll(async () => (await debugState(page)).save.sfxVolume).toBeCloseTo(0.5, 3);
+  await expect.poll(async () => (await debugState(page)).save.ambienceVolume).toBeCloseTo(0.7, 3);
   await page.getByRole("button", { name: "Fermer les réglages" }).click();
   await expect(page.locator("#settingsPanel")).toBeHidden();
 
@@ -307,6 +315,7 @@ test("modes, tempete, defi du jour, carnet et reglages", async ({ page }) => {
   await waitForPlaying(page);
   let st = await debugState(page);
   expect(st.mode).toBe("tempete");
+  expect(st.audio.baseTrack).toBe("tempete");
   expect(st.grappins).toBe(3);
   await expect(page.locator("#timerLabel")).toHaveText("DURÉE");
   await expect(page.locator("#grappins")).toBeVisible();
@@ -365,6 +374,7 @@ test("modes, tempete, defi du jour, carnet et reglages", async ({ page }) => {
   expect(stored).toMatchObject({ version: 3 });
   expect(stored.musicVolume).toBeCloseTo(0.4, 3);
   expect(stored.sfxVolume).toBeCloseTo(0.5, 3);
+  expect(stored.ambienceVolume).toBeCloseTo(0.7, 3);
   await page.getByRole("button", { name: "CARNET DE TOURNÉE" }).click();
   await expect(page.locator("#carnetPanel")).toBeVisible();
   await expect(page.locator("#trophyList li.unlocked")).toHaveCount(1);

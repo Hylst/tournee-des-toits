@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLIMAX_TIME, DISTRICT_LENGTH, EXPRESS_DURATION, EXPRESS_FIRST, EXPRESS_PERIOD, STORM_GRAPPINS, TRICK_CHAIN_WINDOW, TrickTracker, WISH_NEEDED, WishMeter, dailySeed, districtForChunk, localDateKey, pickWishEffect, shouldSpawnExpress, shouldStartClimax } from "./gameplay";
+import { CLIMAX_TIME, DISTRICT_LENGTH, EXPRESS_DURATION, EXPRESS_FIRST, EXPRESS_PERIOD, STORM_GRAPPINS, TRICK_CHAIN_WINDOW, TrickTracker, WISH_NEEDED, WishMeter, dailySeed, districtForChunk, localDateKey, pickWishEffect, shouldSpawnExpress, shouldStartClimax, spatialPan } from "./gameplay";
 
 describe("jauge de voeu", () => {
   it("demarre vide et ne declenche qu au seuil", () => {
@@ -138,5 +138,17 @@ describe("colis express", () => {
     expect(shouldSpawnExpress(6, 6, false)).toBe(true);
     expect(shouldSpawnExpress(20, 6, true)).toBe(false);
     expect(shouldSpawnExpress(Number.NaN, 6, false)).toBe(false);
+  });
+});
+
+describe("panoramique spatial", () => {
+  it("place une cible a droite, a gauche ou devant selon le cap", () => {
+    expect(spatialPan(10, 0, 0)).toBeCloseTo(0.8, 5);
+    expect(spatialPan(-10, 0, 0)).toBeCloseTo(-0.8, 5);
+    expect(spatialPan(0, -10, 0)).toBeCloseTo(0, 5);
+    expect(spatialPan(-10, 0, Math.PI / 2)).toBeCloseTo(0, 5);
+    expect(spatialPan(0, 10, Math.PI / 2)).toBeCloseTo(-0.8, 5);
+    expect(spatialPan(0, 0, 0)).toBe(0);
+    expect(spatialPan(Number.NaN, 0, 0)).toBe(0);
   });
 });

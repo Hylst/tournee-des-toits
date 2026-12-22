@@ -4,7 +4,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { CHUNK_PITCH, FIXED_DELTA, clamp, damp, lerp, v3, type ChimneyData, type District, type GameMode, type GameStateName, type SleighInput, type StarData, type Vec3 } from './core';
-import { EXPRESS_DURATION, EXPRESS_FIRST, EXPRESS_PERIOD, STORM_GRAPPINS, TrickTracker, WishMeter, dailySeed, districtForChunk, localDateKey, pickWishEffect, shouldSpawnExpress, shouldStartClimax, type WishEffect } from './gameplay';
+import { EXPRESS_DURATION, EXPRESS_FIRST, EXPRESS_PERIOD, STORM_GRAPPINS, TrickTracker, WishMeter, dailySeed, districtForChunk, localDateKey, pickWishEffect, shouldSpawnExpress, shouldStartClimax, spatialPan, type WishEffect } from './gameplay';
 import { recordRun } from './progression';
 import { SleighPhysicsEngine, type PhysEvent, type SleighState } from './SleighPhysicsEngine';
 import { VerticalCityGenerator } from './VerticalCityGenerator';
@@ -138,7 +138,7 @@ export class GameEngine {
     this.save = readSave();
     this.bestScore = this.save.best;
     this.audio.setMuted(this.save.muted);
-    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume);
+    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume, this.save.ambienceVolume);
     this.hudState = {
       time: RUN_TIME,
       score: 0,
@@ -338,6 +338,7 @@ export class GameEngine {
     this.ui.toast('COLIS EXPRESS !', 'gold');
     const sl = best.slots[0];
     this.vfx.ring(sl.x, sl.y, sl.z, 0xffd34d, 12, 0.7);
+    this.audio.expressAlert(this.panTo(sl.x, sl.z));
     return true;
   }
 
@@ -812,11 +813,12 @@ export class GameEngine {
     this.ui.setTitleState(this.titleState());
   }
 
-  private setVolume(kind: 'music' | 'sfx', value: number) {
+  private setVolume(kind: 'music' | 'sfx' | 'ambience', value: number) {
     const v = clamp(value, 0, 1);
     if (kind === 'music') this.save = writeSave({ ...this.save, musicVolume: v });
-    else this.save = writeSave({ ...this.save, sfxVolume: v });
-    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume);
+    else if (kind === 'sfx') this.save = writeSave({ ...this.save, sfxVolume: v });
+    else this.save = writeSave({ ...this.save, ambienceVolume: v });
+    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume, this.save.ambienceVolume);
   }
 
   private returnToTitle() {
@@ -843,8 +845,8 @@ export class GameEngine {
     this.audio.setPaused(false);
     this.audio.setFever(false);
     this.audio.init();
-    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume);
-    this.audio.startMusic();
+    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume, this.save.ambienceVolume);
+    this.audio.startMusic(this.mode === 'tempete' ? 'tempete' : 'normal');
     this.ui.showHud();
     this.beginCountdown();
   }
@@ -855,7 +857,8 @@ export class GameEngine {
     this.audio.setPaused(false);
     this.audio.setFever(false);
     this.audio.init();
-    this.audio.startMusic();
+    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume, this.save.ambienceVolume);
+    this.audio.startMusic(this.mode === 'tempete' ? 'tempete' : 'normal');
     this.ui.hideResults();
     this.ui.showHud();
     this.beginCountdown();
@@ -1249,7 +1252,7 @@ export class GameEngine {
       const pts = this.addScore(gold ? 150 : 50, false);
       this.tmpV.set(st.x, st.y, st.z);
       this.ui.popup('+' + Math.round(pts) + ' ★', gold ? 'gold' : 'white', this.tmpV, this.vfx.camera);
-      this.audio.star(gold);
+      this.audio.star(gold, this.panTo(st.x, st.z));
       this.vfx.sparkle(st.x, st.y, st.z, gold ? 0xffc030 : 0xfff2a8);
       if (gold) this.vfx.stars(st.x, st.y, st.z, 10, 8);
       if (this.wish.add(gold ? 3 : 1)) this.triggerWish();
@@ -1372,6 +1375,11 @@ export class GameEngine {
     this.score += v;
     if (show) this.ui.pulseScore();
     return v;
+  }
+
+  private panTo(x: number, z: number): number {
+    const s = this.physics.s;
+    return spatialPan(x - s.x, z - s.z, s.heading);
   }
 
   private popAtSleigh(text: string, cls: string) {
@@ -1576,6 +1584,7 @@ export class GameEngine {
           } else this.addScore(300, false, false);
           this.physicsAddTurbo(30);
           this.ui.toast('COLIS EXPRESS LIVRÉ +' + Math.round(expressPts) + ' PTS', 'gold');
+          this.audio.expressDelivered(this.panTo(e.x, e.z));
           vfx.firework(e.x, e.y + 1.4, e.z, [0xffd34d, 0xfff2a8, 0xffffff]);
           vfx.ring(e.x, e.y + 0.5, e.z, 0xffd34d, 16, 0.8);
           this.vibrate(25);
@@ -1610,7 +1619,7 @@ export class GameEngine {
         this.ui.popup('+' + Math.round(pts0), vip ? 'gold' : 'white', this.tmpV, vfx.camera);
         // VFX / audio
         this.audio.plop();
-        this.audio.chime(Math.min(11, this.mult - 1), vip || !!e.double);
+        this.audio.chime(Math.min(11, this.mult - 1), vip || !!e.double, this.panTo(e.x, e.z));
         vfx.stars(e.x, e.y + 0.5, e.z, vip ? 46 : 14, vip ? 14 : 9);
         vfx.firework(e.x, e.y + 1.0, e.z, vip ? [0xffd34d, 0xff5cf0, 0xffffff, 0x70f0ff] : [0xffd34d, 0xff5a8a, 0xffffff]);
         vfx.puff(e.x, e.y, e.z, 6, 0xffffff);
@@ -1645,7 +1654,7 @@ export class GameEngine {
         this.tmpV.set(e.x, e.y + 1.2, e.z);
         this.ui.popup('+' + Math.round(pts) + ' LETTRE', 'gold', this.tmpV, vfx.camera);
         this.ui.toast('LETTRE LIVRÉE +4 s', 'gold');
-        this.audio.chime(Math.min(11, this.mult - 1), true);
+        this.audio.chime(Math.min(11, this.mult - 1), true, this.panTo(e.x, e.z));
         this.audio.plop();
         this.vibrate(18);
         vfx.stars(e.x, e.y, e.z, 30, 12);

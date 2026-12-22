@@ -21,6 +21,7 @@ describe("sauvegarde v3 de La Tournee des Toits", () => {
       muted: false,
       musicVolume: 1,
       sfxVolume: 1,
+      ambienceVolume: 1,
       bestTempete: 0,
       bestDefi: 0,
       daily: { date: "", score: 0 },
@@ -62,6 +63,7 @@ describe("sauvegarde v3 de La Tournee des Toits", () => {
       muted: true,
       musicVolume: 0.4,
       sfxVolume: 2,
+      ambienceVolume: 0.3,
       bestTempete: 500,
       bestDefi: 300,
       daily: { date: "2026-12-22", score: 250 },
@@ -74,6 +76,7 @@ describe("sauvegarde v3 de La Tournee des Toits", () => {
     expect(s.best).toBe(1000);
     expect(s.musicVolume).toBe(0.4);
     expect(s.sfxVolume).toBe(1);
+    expect(s.ambienceVolume).toBe(0.3);
     expect(s.daily).toEqual({ date: "2026-12-22", score: 250 });
     expect(s.top5.tournee).toEqual([900, 500, 400, 300, 200]);
     expect(s.stats.runs).toBe(3);
@@ -179,6 +182,7 @@ describe("sauvegarde v3 de La Tournee des Toits", () => {
       muted: true,
       musicVolume: 0.75,
       sfxVolume: 0.25,
+      ambienceVolume: 0.6,
       bestTempete: 800,
       bestDefi: 600,
       daily: { date: "2026-12-22", score: 550 },
@@ -197,7 +201,7 @@ describe("sauvegarde v3 de La Tournee des Toits", () => {
       ghosts: {},
     };
     const saved = writeSave(input, storage);
-    expect(saved).toMatchObject({ version: 3, best: 4321, muted: true, musicVolume: 0.75, sfxVolume: 0.25, quality: "medium", steerAnalog: true, vibration: true, tutorialSeen: true, skin: "nordic", showGhost: false, dailyLog: { "2026-12-22": 550 } });
+    expect(saved).toMatchObject({ version: 3, best: 4321, muted: true, musicVolume: 0.75, sfxVolume: 0.25, ambienceVolume: 0.6, quality: "medium", steerAnalog: true, vibration: true, tutorialSeen: true, skin: "nordic", showGhost: false, dailyLog: { "2026-12-22": 550 } });
     expect(JSON.parse(storage.dump()[SAVE_KEY])).toEqual(saved);
   });
 
