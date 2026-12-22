@@ -13,7 +13,8 @@ async function expectAxeClean(page: Page, label: string) {
   expect(summary, `${label} : ${summary.join(" ; ")}`).toEqual([]);
 }
 
-test("axe-core : accueil et partie sur bureau et mobile", async ({ page, browser }) => {
+test("axe-core : accueil, partie et bilan sur bureau", async ({ page }) => {
+  test.slow();
   await page.goto("./?debug");
   await expectAxeClean(page, "accueil 1440 x 900");
   await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
@@ -26,7 +27,10 @@ test("axe-core : accueil et partie sur bureau et mobile", async ({ page, browser
   });
   await expect(page.locator("#results")).toBeVisible({ timeout: 10_000 });
   await expectAxeClean(page, "bilan 1440 x 900");
+});
 
+test("axe-core : accueil et partie sur mobile 390 x 844", async ({ browser }) => {
+  test.slow();
   const context = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
     viewport: { width: 390, height: 844 },
