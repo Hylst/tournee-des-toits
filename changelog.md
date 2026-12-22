@@ -1,5 +1,12 @@
 # Changelog de La Tournée des Toits
 
+## 2.4.2 (22/12/2026)
+
+- Correction de l'ascenseur horizontal du titre : padding horizontal élargi et débordement masqué sur les conteneurs défilants (titre, carnet, réglages, pause, bilan).
+- Grille des livrées du carnet : passage en flex-wrap pour éviter le débordement horizontal causé par le libellé « Verrouillée, 3 trophées ».
+- Test E2E permanent : aucun ascenseur horizontal dans le titre, le carnet, les réglages, la pause et le bilan en 1920 x 1080.
+- 75 tests Vitest et 18 E2E Playwright, build 1040 Ko (282 Ko gzip).
+
 ## 2.4.1 (22/12/2026)
 
 - Consolidation : marqueur radar dédié au colis express (anneau doré pulsant), teinte de la livrée appliquée aussi à la traînée de drift au palier 0 et aux réacteurs.

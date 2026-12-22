@@ -1,5 +1,13 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 2.4.2
+
+### Correction d'affichage
+- ✅ Ascenseur horizontal du titre supprimé (padding élargi et overflow-x masqué sur les conteneurs défilants)
+- ✅ Panneaux carnet, réglages, pause et bilan sans débordement horizontal
+- ✅ Grille des livrées du carnet en flex-wrap, libellé verrouillé sans débordement
+- ✅ Test E2E permanent sur titre, carnet, réglages, pause et bilan en 1920 x 1080
+
 ## Version 2.4.1
 
 ### Consolidation

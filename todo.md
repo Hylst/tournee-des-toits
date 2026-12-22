@@ -1,5 +1,11 @@
 # TODO de La Tournée des Toits
 
+## Correction affichage 2.4.2 (22/12/2026)
+
+- [x] Ascenseur horizontal du titre supprimé, conteneurs défilants en overflow-x hidden.
+- [x] Grille des livrées en flex-wrap sans débordement.
+- [x] Test E2E 1920 x 1080 sans ascenseur horizontal dans titre, carnet, réglages, pause et bilan.
+
 ## Consolidation 2.4.1 (22/12/2026)
 
 - [x] Marqueur radar colis express et teinte de livrée sur traînée de drift et réacteurs.
