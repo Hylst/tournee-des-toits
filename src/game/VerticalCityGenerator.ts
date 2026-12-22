@@ -21,16 +21,18 @@ import {
   type ChimneyData,
   type ChimneyType,
   type Garland,
+  type MailboxData,
   type Obstacle,
   type ObstacleKind,
   type RampData,
   type Slab,
+  type StarData,
   type Support,
   type Vec3,
   type WallPush,
   type WorldQuery,
 } from './core';
-import { CityAssets, ChimneyView, GARLAND_POINTS, GarlandView, SideBuilding, SlabView, StreetLife, makeObstacleView } from './CityViews';
+import { CityAssets, ChimneyView, GARLAND_POINTS, GarlandView, MailboxView, SideBuilding, SlabView, StarView, StreetLife, makeObstacleView } from './CityViews';
 
 const STREET_SLOTS = 12;
 const OBSTACLE_KINDS: ObstacleKind[] = ['snowman', 'boxes', 'antenna', 'ac', 'skylight'];
@@ -51,8 +53,11 @@ export class VerticalCityGenerator implements WorldQuery {
   readonly chunkMap = new Map<number, Chunk>();
   /** liste à plat des cheminées actives (reconstruite quand les chunks changent) */
   readonly chimneys: ChimneyData[] = [];
+  readonly stars: StarData[] = [];
+  readonly mailboxes: MailboxData[] = [];
   difficulty = 0;
   fever = 0;
+  climax = 0;
 
   private street = new StreetLife(STREET_SLOTS);
   private freeSlots: number[] = [];
@@ -60,13 +65,15 @@ export class VerticalCityGenerator implements WorldQuery {
   private seed = 1;
   private nextIndex = 0;
   private chimneyCounter = 0;
+  private mailboxCounter = 0;
+  private chunksSinceMailbox = 0;
   private occ: number[] = [];
   private last: LastInfo = { y: 0, cx: 0, gap: 0, frontZ: 0, poleXs: [0], rampCx: null, kind: 'start' };
   private dirty = true;
 
   // --- pools de données
   private chunkPool = new Pool<Chunk>(
-    () => ({ index: 0, kind: 'wide', backZ: 0, frontZ: 0, latticeZ: 0, gapAfter: 0, slabs: [], obstacles: [], chimneys: [], garlands: [], sideViews: [], streetSlot: -1 }),
+    () => ({ index: 0, kind: 'wide', backZ: 0, frontZ: 0, latticeZ: 0, gapAfter: 0, slabs: [], obstacles: [], chimneys: [], garlands: [], stars: [], mailboxes: [], sideViews: [], streetSlot: -1 }),
     12,
   );
   private slabPool = new Pool<Slab>(
@@ -116,6 +123,15 @@ export class VerticalCityGenerator implements WorldQuery {
     10,
   );
 
+  private starPool = new Pool<StarData>(
+    () => ({ kind: 'star', x: 0, y: 0, z: 0, collected: false, phase: 0, view: null }),
+    30,
+  );
+  private mailPool = new Pool<MailboxData>(
+    () => ({ id: 0, x: 0, y: 0, z: 0, done: false, phase: 0, view: null }),
+    8,
+  );
+
   // --- pools de vues
   private slabViews = new Pool<SlabView>(() => {
     const v = new SlabView(this.assets);
@@ -141,6 +157,18 @@ export class VerticalCityGenerator implements WorldQuery {
     this.group.add(v.mesh);
     return v;
   }, 80);
+  private starViews = new Pool<StarView>(() => {
+    const v = new StarView(this.assets);
+    v.group.visible = false;
+    this.group.add(v.group);
+    return v;
+  }, 24);
+  private mailViews = new Pool<MailboxView>(() => {
+    const v = new MailboxView(this.assets);
+    v.group.visible = false;
+    this.group.add(v.group);
+    return v;
+  }, 6);
   private obsViews: Record<string, Pool<THREE.Group>> = {};
 
   constructor() {
@@ -162,6 +190,9 @@ export class VerticalCityGenerator implements WorldQuery {
     this.seed = seed >>> 0;
     this.nextIndex = 0;
     this.chimneyCounter = 0;
+    this.mailboxCounter = 0;
+    this.chunksSinceMailbox = 0;
+    this.climax = 0;
     this.last = { y: 0, cx: 0, gap: 0, frontZ: 0, poleXs: [0], rampCx: null, kind: 'start' };
     this.dirty = true;
     this.update(0);
@@ -182,7 +213,13 @@ export class VerticalCityGenerator implements WorldQuery {
     }
     if (this.dirty) {
       this.chimneys.length = 0;
-      for (const c of this.chunkMap.values()) for (const ch of c.chimneys) this.chimneys.push(ch);
+      this.stars.length = 0;
+      this.mailboxes.length = 0;
+      for (const c of this.chunkMap.values()) {
+        for (const ch of c.chimneys) this.chimneys.push(ch);
+        for (const st of c.stars) this.stars.push(st);
+        for (const mb of c.mailboxes) this.mailboxes.push(mb);
+      }
       this.dirty = false;
     }
   }
@@ -194,6 +231,21 @@ export class VerticalCityGenerator implements WorldQuery {
       const c = this.chimneys[i];
       (c.view as ChimneyView).animate(c, time);
     }
+    for (let i = 0; i < this.stars.length; i++) {
+      const st = this.stars[i];
+      if (!st.collected) (st.view as StarView).animate(time, st.phase);
+    }
+    for (let i = 0; i < this.mailboxes.length; i++) {
+      const mb = this.mailboxes[i];
+      (mb.view as MailboxView).animate(mb, time);
+    }
+  }
+
+  /** Retire une etoile collectee du rendu. */
+  collectStar(st: StarData) {
+    st.collected = true;
+    const v = st.view as StarView;
+    v.group.visible = false;
   }
 
   destroyObstacle(o: Obstacle) {
@@ -234,6 +286,20 @@ export class VerticalCityGenerator implements WorldQuery {
       g.view = null;
       this.garPool.release(g);
     }
+    for (const st of c.stars) {
+      const v = st.view as StarView;
+      v.group.visible = false;
+      this.starViews.release(v);
+      st.view = null;
+      this.starPool.release(st);
+    }
+    for (const mb of c.mailboxes) {
+      const v = mb.view as MailboxView;
+      v.group.visible = false;
+      this.mailViews.release(v);
+      mb.view = null;
+      this.mailPool.release(mb);
+    }
     for (const sv of c.sideViews) {
       const b = sv as SideBuilding;
       b.mesh.visible = false;
@@ -248,6 +314,8 @@ export class VerticalCityGenerator implements WorldQuery {
     c.obstacles.length = 0;
     c.chimneys.length = 0;
     c.garlands.length = 0;
+    c.stars.length = 0;
+    c.mailboxes.length = 0;
     c.sideViews.length = 0;
     this.chunkMap.delete(c.index);
     this.chunkPool.release(c);
@@ -298,6 +366,8 @@ export class VerticalCityGenerator implements WorldQuery {
     c.obstacles.length = 0;
     c.chimneys.length = 0;
     c.garlands.length = 0;
+    c.stars.length = 0;
+    c.mailboxes.length = 0;
     c.sideViews.length = 0;
     c.index = k;
     const kind: ChunkKind = k === 0 ? 'start' : k === 1 ? 'wide' : this.pickKind(rng, d, k);
@@ -407,6 +477,8 @@ export class VerticalCityGenerator implements WorldQuery {
       this.addGarland(c, 'rail', v3(railX, y + 3.0, c.backZ - 10), v3(railX, y + 3.0, c.frontZ + 12), 0.5, y, y);
     }
 
+    this.addStarsAndMailboxes(c, rng, k, kind, rampCx);
+
     this.addSideBuildings(c, rng, k);
 
     // slot de rue (voitures / lampadaires / sapins)
@@ -447,10 +519,94 @@ export class VerticalCityGenerator implements WorldQuery {
 
   private pickChimneyType(d: number, allowGiant: boolean, allowVip: boolean): ChimneyType {
     const r = this.rng.next();
+    const cl = clamp(this.climax, 0, 1);
     if (allowGiant && r < 0.12) return 'giant';
-    if (allowVip && r < 0.2) return 'vip';
-    if (r < 0.28 + 0.2 * d) return 'burning';
+    if (allowVip && r < 0.2 + 0.15 * cl) return 'vip';
+    if (r < 0.28 + 0.2 * d + 0.25 * cl) return 'burning';
     return 'classic';
+  }
+
+  // ------------------------------------------------------------------ etoiles et boites aux lettres
+  private addStar(c: Chunk, x: number, y: number, z: number, kind: 'star' | 'gold' = 'star') {
+    const st = this.starPool.acquire();
+    st.kind = kind;
+    st.x = x;
+    st.y = y;
+    st.z = z;
+    st.collected = false;
+    st.phase = this.rng.range(0, 6.28);
+    const v = this.starViews.acquire();
+    v.configure(st);
+    v.group.visible = true;
+    st.view = v;
+    c.stars.push(st);
+  }
+
+  private addMailbox(c: Chunk, x: number, y: number, z: number) {
+    const mb = this.mailPool.acquire();
+    mb.id = ++this.mailboxCounter;
+    mb.x = x;
+    mb.y = y;
+    mb.z = z;
+    mb.done = false;
+    mb.phase = this.rng.range(0, 6.28);
+    const v = this.mailViews.acquire();
+    v.configure(mb);
+    v.group.visible = true;
+    mb.view = v;
+    c.mailboxes.push(mb);
+    this.occ.push(x, z, 2.0);
+  }
+
+  private addStarsAndMailboxes(c: Chunk, rng: Rng, k: number, kind: ChunkKind, rampCx: number | null) {
+    const cl = clamp(this.climax, 0, 1);
+    let goldUsed = false;
+    // etoiles le long des guirlandes du troncon : accessibles en grind
+    for (const g of c.garlands) {
+      const n = g.pts.length;
+      for (const idx of [Math.floor(n * 0.34), Math.floor(n * 0.68)]) {
+        const p = g.pts[idx];
+        const gold = !goldUsed && rng.chance(0.12 + 0.08 * cl);
+        if (gold) goldUsed = true;
+        this.addStar(c, p.x, p.y + 0.35, p.z, gold ? 'gold' : 'star');
+      }
+    }
+    if (k >= 1) {
+      const s = c.slabs[0];
+      // etoiles au-dessus de la rampe
+      if (kind === 'ramp' && rampCx !== null && s.ramp) {
+        for (const dz of [1.4, 4.4]) {
+          const z = s.minZ + dz;
+          const t = clamp(dz / s.ramp.length, 0, 1);
+          const base = slabTopY(s, rampCx, z) + s.ramp.height * (1 - t);
+          const gold = !goldUsed && rng.chance(0.16 + 0.08 * cl);
+          if (gold) goldUsed = true;
+          this.addStar(c, rampCx, base + 2.0, z, gold ? 'gold' : 'star');
+        }
+      }
+      // etoiles libres sur le toit
+      const freeCount = 1 + (cl > 0.5 ? 1 : 0);
+      for (let i = 0; i < freeCount; i++) {
+        if (!this.freePoint(s, c.backZ - 8, c.frontZ + 10, 2.4, 1.5, this.tmpPt)) continue;
+        const gold = !goldUsed && rng.chance(0.14 + 0.08 * cl);
+        if (gold) goldUsed = true;
+        const y = slabTopY(s, this.tmpPt.x, this.tmpPt.z) + 2.05;
+        this.addStar(c, this.tmpPt.x, y, this.tmpPt.z, gold ? 'gold' : 'star');
+      }
+    }
+    // boites aux lettres : au moins une tous les trois troncons apres le depart
+    if (k >= 2) {
+      const place = this.chunksSinceMailbox >= 2 || rng.chance(0.45);
+      if (place) {
+        const s = c.slabs[0];
+        const r = 2.2;
+        if (this.freePoint(s, c.backZ - 12, c.frontZ + 12, r + 1.5, r, this.tmpPt)) {
+          const y = slabTopY(s, this.tmpPt.x, this.tmpPt.z);
+          this.addMailbox(c, this.tmpPt.x, y, this.tmpPt.z);
+          this.chunksSinceMailbox = 0;
+        } else this.chunksSinceMailbox++;
+      } else this.chunksSinceMailbox++;
+    }
   }
 
   private spreadChimneys(c: Chunk, s: Slab, n: number, d: number, allowGiant: boolean, allowVip: boolean, zLo: number, zHi: number) {

@@ -2,7 +2,7 @@
 //  CityViews : toutes les vues 3D procédurales de la ville (aucun asset externe)
 // ============================================================================
 import * as THREE from 'three';
-import { GROUND_Y, Rng, slabTopY, type ChimneyData, type ChimneyType, type Garland, type ObstacleKind, type Slab } from './core';
+import { GROUND_Y, Rng, slabTopY, type ChimneyData, type ChimneyType, type Garland, type MailboxData, type ObstacleKind, type Slab, type StarData, type StarKind } from './core';
 
 export const FOG_HEX = 0x10224a;
 export const FOG_DENSITY = 0.0032;
@@ -419,6 +419,109 @@ export class ChimneyView {
         f.scale.set(0.42, 1.5 * k, 0.42);
         f.position.y = this.h + 0.34 + 0.6 * k;
       }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Etoiles de Noel
+export class StarView {
+  readonly group = new THREE.Group();
+  private star: THREE.Mesh;
+  private halo: THREE.Mesh;
+  private mat: THREE.MeshStandardMaterial;
+  private haloMat: THREE.MeshBasicMaterial;
+  private kind: StarKind = 'star';
+
+  constructor(a: CityAssets) {
+    const shape = new THREE.Shape();
+    const spikes = 5;
+    for (let i = 0; i < spikes * 2; i++) {
+      const r = i % 2 === 0 ? 0.62 : 0.27;
+      const ang = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+      const px = Math.cos(ang) * r;
+      const py = Math.sin(ang) * r;
+      if (i === 0) shape.moveTo(px, py);
+      else shape.lineTo(px, py);
+    }
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 1 });
+    geo.center();
+    this.mat = new THREE.MeshStandardMaterial({ color: 0xfff2a8, emissive: 0xffcf40, emissiveIntensity: 1.7, roughness: 0.25, metalness: 0.5 });
+    this.star = new THREE.Mesh(geo, this.mat);
+    this.haloMat = new THREE.MeshBasicMaterial({ color: 0xffd970, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.halo = new THREE.Mesh(a.sphere, this.haloMat);
+    this.halo.scale.setScalar(1.45);
+    this.group.add(this.star, this.halo);
+  }
+
+  configure(st: StarData) {
+    this.kind = st.kind;
+    const gold = st.kind === 'gold';
+    this.mat.color.setHex(gold ? 0xffc030 : 0xfff2a8);
+    this.mat.emissive.setHex(gold ? 0xff8a00 : 0xffcf40);
+    this.haloMat.color.setHex(gold ? 0xffa030 : 0xffd970);
+    this.haloMat.opacity = gold ? 0.32 : 0.22;
+    this.star.scale.setScalar(gold ? 1.28 : 1);
+    this.group.position.set(st.x, st.y, st.z);
+    this.group.visible = !st.collected;
+  }
+
+  animate(t: number, phase: number) {
+    const bob = Math.sin(t * 2.4 + phase) * 0.18;
+    this.star.rotation.y = t * 2 + phase;
+    this.star.position.y = bob;
+    this.halo.position.y = bob;
+    const pulse = 1.3 + 0.25 * Math.sin(t * 4 + phase);
+    this.halo.scale.setScalar(pulse * (this.kind === 'gold' ? 1.35 : 1));
+  }
+}
+
+// ---------------------------------------------------------------- Boite aux lettres du Pere Noel
+export class MailboxView {
+  readonly group = new THREE.Group();
+  private body: THREE.Mesh;
+  private post: THREE.Mesh;
+  private cap: THREE.Mesh;
+  private slot: THREE.Mesh;
+  private glow: THREE.Mesh;
+  private doneRing: THREE.Mesh;
+
+  constructor(a: CityAssets) {
+    this.post = new THREE.Mesh(a.cyl, a.poleMat);
+    this.post.scale.set(0.16, 1.55, 0.16);
+    this.post.position.y = 0.78;
+    this.body = new THREE.Mesh(a.unitBox, a.mats.red);
+    this.body.scale.set(1.25, 0.95, 1.45);
+    this.body.position.y = 1.95;
+    this.cap = new THREE.Mesh(a.unitBox, a.snowMat);
+    this.cap.scale.set(1.35, 0.2, 1.55);
+    this.cap.position.y = 2.5;
+    this.slot = new THREE.Mesh(a.unitBox, a.mats.ribbon);
+    this.slot.scale.set(0.75, 0.12, 0.08);
+    this.slot.position.set(0, 2.1, 0.74);
+    this.glow = new THREE.Mesh(a.sphere, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.glow.position.y = 2.05;
+    this.glow.scale.setScalar(1.5);
+    this.doneRing = new THREE.Mesh(a.circleUp, a.doneMat);
+    this.doneRing.scale.set(1.5, 1, 1.5);
+    this.doneRing.position.y = 0.08;
+    this.group.add(this.post, this.body, this.cap, this.slot, this.glow, this.doneRing);
+  }
+
+  configure(m: MailboxData) {
+    this.group.position.set(m.x, m.y, m.z);
+    this.group.visible = true;
+    this.doneRing.visible = false;
+    this.glow.visible = !m.done;
+  }
+
+  animate(m: MailboxData, t: number) {
+    this.doneRing.visible = m.done;
+    this.glow.visible = !m.done;
+    if (!m.done) {
+      const pulse = 1.35 + 0.25 * Math.sin(t * 3.2 + m.phase);
+      this.glow.scale.setScalar(pulse);
+      (this.glow.material as THREE.MeshBasicMaterial).opacity = 0.18 + 0.08 * Math.sin(t * 3.2 + m.phase);
     }
   }
 }

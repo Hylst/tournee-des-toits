@@ -3,7 +3,8 @@
 //  difficulté adaptative. États : TITLE_ORBIT → COUNTDOWN → PLAYING ⇄ HITSTOP → TIME_OVER
 // ============================================================================
 import * as THREE from 'three';
-import { FIXED_DELTA, clamp, damp, lerp, v3, type GameStateName, type SleighInput, type Vec3 } from './core';
+import { FIXED_DELTA, clamp, damp, lerp, v3, type ChimneyData, type GameStateName, type SleighInput, type StarData, type Vec3 } from './core';
+import { TrickTracker, WishMeter, pickWishEffect, shouldStartClimax } from './gameplay';
 import { SleighPhysicsEngine, type PhysEvent, type SleighState } from './SleighPhysicsEngine';
 import { VerticalCityGenerator } from './VerticalCityGenerator';
 import { BallisticsAndChimneys, type BallisticEvent } from './BallisticsAndChimneys';
@@ -79,6 +80,14 @@ export class GameEngine {
   private save: SaveData = { version: 1, best: 0, muted: false };
   private touch = { left: false, right: false, throttle: false, brake: false, drift: false };
   private counters = { gifts: 0, snows: 0, jumps: 0, drifts: 0 };
+  private wish = new WishMeter();
+  private tricks = new TrickTracker();
+  private starsCollected = 0;
+  private letters = 0;
+  private climax = false;
+  private driftDonut = false;
+  private grindTime = 0;
+  private grindGold = false;
 
   // scratch
   private tmpV = new THREE.Vector3();
@@ -116,6 +125,9 @@ export class GameEngine {
       radar: [],
       radarHeading: 0,
       vip: [],
+      wishStars: 0,
+      wishFrac: 0,
+      climax: false,
     };
     for (let i = 0; i < 80; i++) this.radarPool.push({ dx: 0, dz: 0, type: 'classic' });
 
@@ -246,6 +258,36 @@ export class GameEngine {
         },
         get touch() {
           return { ...engine.touch };
+        },
+        get stars() {
+          return engine.starsCollected;
+        },
+        get wishStars() {
+          return engine.wish.stars;
+        },
+        get wishes() {
+          return engine.wish.wishes;
+        },
+        get tricks() {
+          return engine.tricks.tricks;
+        },
+        get letters() {
+          return engine.letters;
+        },
+        get climax() {
+          return engine.climax;
+        },
+        addStars(n: number) {
+          engine.debugAddStars(n);
+        },
+        setTime(sec: number) {
+          engine.timeLeft = Number.isFinite(sec) ? sec : engine.timeLeft;
+        },
+        awardTrick(name?: string) {
+          engine.registerTrick(name || 'FIGURE', 100, 'cyan');
+        },
+        collectNearestStar() {
+          return engine.debugCollectNearestStar();
         },
         addScore(points: number) {
           engine.addScore(Number.isFinite(points) ? points : 0, false, false);
@@ -383,6 +425,15 @@ export class GameEngine {
     this.acc = 0;
     this.jumpQ = this.giftQ = this.snowQ = false;
     this.counters = { gifts: 0, snows: 0, jumps: 0, drifts: 0 };
+    this.wish.reset();
+    this.tricks.reset();
+    this.starsCollected = 0;
+    this.letters = 0;
+    this.climax = false;
+    this.driftDonut = false;
+    this.grindTime = 0;
+    this.grindGold = false;
+    this.city.climax = 0;
     this.vfx.grapple(false);
     this.rescueT = 0;
     this.audio.setFever(false);
@@ -493,7 +544,7 @@ export class GameEngine {
       this.ui.setBest(rounded);
     }
     this.ui.showResults(
-      { score: this.score, delivered: this.delivered, distanceKm: s.distance / 1000, bestCombo: this.bestMult, grinds: this.grinds, rolls: this.rolls, best: this.bestScore, newBest: isNew },
+      { score: this.score, delivered: this.delivered, distanceKm: s.distance / 1000, bestCombo: this.bestMult, grinds: this.grinds, rolls: this.rolls, letters: this.letters, tricks: this.tricks.tricks, best: this.bestScore, newBest: isNew },
       rankFor(this.score),
     );
     this.audio.playResults();
@@ -528,15 +579,36 @@ export class GameEngine {
       this.difficulty = damp(this.difficulty, clamp(d, 0, 1), 1, dt);
       this.city.difficulty = this.difficulty;
 
+      // climax : derniere tournee dans les dix dernieres secondes
+      if (shouldStartClimax(this.timeLeft, this.climax, this.allowClimax())) {
+        this.climax = true;
+        this.city.climax = 1;
+        this.setFever(true, true);
+        this.ui.toast('DERNIÈRE TOURNÉE !', 'big');
+        this.audio.feverStart();
+        this.vfx.ring(s.x, s.y + 0.4, s.z, 0xffd34d, 18, 0.9);
+      }
+
       // combo : barre de déclin
       if (this.mult > 1) {
         this.comboTimer -= dt;
         if (this.comboTimer <= 0) this.resetCombo(true);
       }
-      // grind : points continus +50/s
+      // figure de drift soutenu
+      if (s.drifting && s.grounded && s.driftTime >= 4.2 && !this.driftDonut) {
+        this.driftDonut = true;
+        this.registerTrick('DONUT POLAIRE', 300, 'pink');
+      }
+      // grind : points continus +50/s et figure au-dela de 2,5 s
       if (s.grind) {
         this.addScore(50 * dt, false, false);
         this.comboTimer = Math.min(this.comboWindow(), this.comboTimer + dt * 0.8);
+        this.grindTime += dt;
+        if (!this.grindGold && this.grindTime >= 2.5) {
+          this.grindGold = true;
+          this.physics.addTurbo(20);
+          this.registerTrick("GRIND D'OR", 350, 'gold');
+        }
         this.grindPopT -= dt;
         if (this.grindPopT <= 0) {
           this.grindPopT = 0.6;
@@ -548,6 +620,7 @@ export class GameEngine {
       const wantSnow = this.snowQ || this.mouseHeld[2] || this.keys.has('KeyF');
       this.giftQ = this.snowQ = false;
       this.ballistics.updateLock(s.x, s.y, s.z, s.vx, s.vz, s.heading);
+      this.collectStars(s);
       if (!s.rescue.active) {
         if (wantGift) this.tryFire('gift');
         if (wantSnow) this.tryFire('snow');
@@ -574,21 +647,142 @@ export class GameEngine {
     return Math.max(4, 7 - 0.25 * this.mult);
   }
 
+  private allowClimax(): boolean {
+    return true;
+  }
+
   private resetCombo(announce: boolean) {
     if (this.mult > 1 && announce) this.ui.toast('COMBO PERDU', 'red');
     this.mult = 1;
     this.comboTimer = 0;
-    this.setFever(false);
+    if (!this.climax) this.setFever(false);
   }
 
-  private setFever(on: boolean) {
+  private setFever(on: boolean, silent = false) {
     if (on === this.fever) return;
     this.fever = on;
     this.audio.setFever(on);
     if (on) {
       this.audio.feverStart();
-      this.ui.toast('MODE FÉERIE !', 'pink');
+      if (!silent) this.ui.toast('MODE FÉERIE !', 'pink');
     }
+  }
+
+  /** Collecte les etoiles proches et declenche les voeux. */
+  private collectStars(s: SleighState) {
+    const list = this.city.stars;
+    const cx = s.x;
+    const cy = s.y + 1.2;
+    const cz = s.z;
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      if (st.collected || Math.abs(st.z - cz) > 6) continue;
+      const dx = st.x - cx;
+      const dy = st.y - cy;
+      const dz = st.z - cz;
+      if (dx * dx + dy * dy + dz * dz > 2.6 * 2.6) continue;
+      this.city.collectStar(st);
+      this.starsCollected++;
+      const gold = st.kind === 'gold';
+      const pts = this.addScore(gold ? 150 : 50, false);
+      this.tmpV.set(st.x, st.y, st.z);
+      this.ui.popup('+' + Math.round(pts) + ' ★', gold ? 'gold' : 'white', this.tmpV, this.vfx.camera);
+      this.audio.star(gold);
+      this.vfx.sparkle(st.x, st.y, st.z, gold ? 0xffc030 : 0xfff2a8);
+      if (gold) this.vfx.stars(st.x, st.y, st.z, 10, 8);
+      if (this.wish.add(gold ? 3 : 1)) this.triggerWish();
+    }
+  }
+
+  /** Exauce le voeu courant selon le contexte. */
+  private triggerWish() {
+    const s = this.physics.s;
+    const burning: ChimneyData[] = [];
+    const targets: { c: ChimneyData; d: number }[] = [];
+    for (const c of this.city.chimneys) {
+      if (c.done) continue;
+      const dz = Math.abs(c.z - s.z);
+      const d = Math.hypot(c.x - s.x, c.z - s.z);
+      if (c.burning && dz < 130 && d < 150) burning.push(c);
+      if (!c.burning && d < 130) targets.push({ c, d });
+    }
+    const effect = pickWishEffect({ timeLeft: this.timeLeft, burningNear: burning.length, giftTargetsNear: targets.length });
+    this.audio.wish();
+    this.vfx.ring(s.x, s.y + 0.6, s.z, 0xffd34d, 20, 0.9);
+    this.vfx.stars(s.x, s.y + 1.2, s.z, 24, 12);
+    if (effect === 'frost') {
+      for (const c of burning) {
+        c.burning = false;
+        c.type = 'classic';
+        this.addScore(150, true, false);
+        const sl = c.slots[0];
+        this.vfx.puff(sl.x, sl.y, sl.z, 12, 0xffffff);
+        this.vfx.ring(sl.x, sl.y, sl.z, 0x70e8ff, 8, 0.5);
+      }
+      this.audio.extinguish();
+      this.ui.toast('SOUFFLE POLAIRE !', 'cyan');
+    } else if (effect === 'time') {
+      this.timeLeft += 3;
+      this.ui.timePop('+3.0s', true);
+      this.ui.toast('VOEU EXAUCÉ : SABLIER +3 s', 'gold');
+    } else {
+      targets.sort((a, b) => a.d - b.d);
+      let n = 0;
+      for (const t of targets) {
+        if (n >= 3) break;
+        if (this.ballistics.forceDeliver(t.c)) n++;
+      }
+      if (n === 0) {
+        this.timeLeft += 3;
+        this.ui.timePop('+3.0s', true);
+        this.ui.toast('VOEU EXAUCÉ : SABLIER +3 s', 'gold');
+      } else this.ui.toast('VOEU EXAUCÉ : PLUIE DE CADEAUX !', 'pink');
+    }
+    this.ui.pulseScore();
+  }
+
+  /** Enregistre une figure : points, enchainement et popup. */
+  private registerTrick(name: string, pts: number, cls: string) {
+    const res = this.tricks.register(this.time);
+    const gained = this.addScore(pts, true);
+    if (res.chained) {
+      const bonus = this.addScore(100 * Math.min(4, res.chain - 1), true, false);
+      this.ui.toast(`ENCHAÎNEMENT x${res.chain} · ${name}`, 'gold');
+      this.popAtSleigh('+' + Math.round(gained + bonus), 'gold');
+    } else {
+      this.ui.toast(`${name} +${Math.round(gained)}`, cls);
+      this.popAtSleigh(name, cls);
+    }
+    this.comboTimer = Math.min(this.comboWindow(), this.comboTimer + 1.2);
+    this.vfx.ring(this.physics.s.x, this.physics.s.y + 0.4, this.physics.s.z, 0xffd34d, 10, 0.5);
+  }
+
+  private debugAddStars(n: number) {
+    const count = Number.isFinite(n) && n > 0 ? Math.floor(n) : 1;
+    for (let i = 0; i < count; i++) {
+      if (this.wish.add(1)) this.triggerWish();
+    }
+  }
+
+  /** API de test : place le traineau sous l'etoile la plus proche pour verifier la collecte reelle. */
+  private debugCollectNearestStar(): boolean {
+    const s = this.physics.s;
+    let best: StarData | null = null;
+    let bd = Infinity;
+    for (const st of this.city.stars) {
+      if (st.collected) continue;
+      const d = Math.hypot(st.x - s.x, st.z - s.z);
+      if (d < bd) {
+        bd = d;
+        best = st;
+      }
+    }
+    if (!best) return false;
+    this.physics.place(best.x, best.y - 1.2, best.z + 0.6, 0);
+    this.physics.s.vx = 0;
+    this.physics.s.vz = -12;
+    this.physics.s.grounded = true;
+    return true;
   }
 
   private addScore(pts: number, useMult: boolean, show = true): number {
@@ -631,6 +825,7 @@ export class GameEngine {
         break;
       case 'driftStart':
         this.counters.drifts++;
+        this.driftDonut = false;
         break;
       case 'land': {
         const n = e.n ?? 0;
@@ -646,9 +841,7 @@ export class GameEngine {
         if (e.flag) {
           const rolls = e.m ?? 1;
           this.rolls += rolls;
-          this.addScore(250 * rolls, false);
-          this.comboTimer = Math.min(this.comboWindow(), this.comboTimer + 1.5);
-          this.ui.toast(`STYLE AÉRIEN +${250 * rolls}`, 'cyan');
+          this.registerTrick(rolls > 1 ? 'DOUBLE TONNEAU' : 'TONNEAU PARFAIT', 250 * rolls, 'cyan');
           this.audio.barrelRoll();
           vfx.stars(s.x, s.y + 1, s.z, 16, 9);
           vfx.ring(s.x, s.y + 0.2, s.z, 0x00f0ff, 12);
@@ -676,6 +869,8 @@ export class GameEngine {
       }
       case 'grindStart':
         this.grinds++;
+        this.grindTime = 0;
+        this.grindGold = false;
         this.audio.grindStart();
         this.audio.setGrind(true);
         this.ui.toast('GRIND !', 'cyan');
@@ -683,6 +878,8 @@ export class GameEngine {
         vfx.stars(s.x, s.y + 1, s.z, 10, 7);
         break;
       case 'grindEnd':
+        this.grindTime = 0;
+        this.grindGold = false;
         this.audio.setGrind(false);
         break;
       case 'bump': {
@@ -806,6 +1003,30 @@ export class GameEngine {
           vfx.fovKick = Math.max(vfx.fovKick, 0.4);
         }
         if (c.type === 'giant' && !e.double) this.ui.toast('2e CONDUIT ! VITE !', 'pink');
+        break;
+      }
+      case 'mailbox': {
+        const m = e.mailbox;
+        if (!m) break;
+        this.letters++;
+        const pts = this.addScore(400, true);
+        this.timeLeft += 4;
+        this.ui.timePop('+4.0s', true);
+        this.physicsAddTurbo(30);
+        this.mult = Math.min(12, this.mult + 1);
+        this.bestMult = Math.max(this.bestMult, this.mult);
+        this.comboTimer = this.comboWindow();
+        this.ui.pulseCombo();
+        if (this.mult >= 8) this.setFever(true);
+        this.tmpV.set(e.x, e.y + 1.2, e.z);
+        this.ui.popup('+' + Math.round(pts) + ' LETTRE', 'gold', this.tmpV, vfx.camera);
+        this.ui.toast('LETTRE LIVRÉE +4 s', 'gold');
+        this.audio.chime(Math.min(11, this.mult - 1), true);
+        this.audio.plop();
+        vfx.stars(e.x, e.y, e.z, 30, 12);
+        vfx.ring(e.x, e.y, e.z, 0xffd34d, 10, 0.6);
+        vfx.puff(e.x, e.y, e.z, 8, 0xfff0c0);
+        vfx.shake(0.22);
         break;
       }
       case 'extinguish': {
@@ -1036,12 +1257,14 @@ export class GameEngine {
     h.boosting = s.boostTimer > 0 || s.afterburner || boostFrac > 0.5;
     h.grinding = !!s.grind;
     const L = this.ballistics.lock;
-    if (L.active && L.chimney && this.state === 'PLAYING') {
+    if (L.active && (L.chimney || L.mailbox) && this.state === 'PLAYING') {
       h.lockPos = L.pos;
       h.lockSnow = L.needsSnow;
       h.lockDist = L.dist;
       const c = L.chimney;
-      h.lockLabel = c.burning ? '❄ BOULE DE NEIGE' : c.type === 'vip' ? '★ VIP · CADEAU' : c.type === 'giant' ? (c.delivered === 1 ? '2e CONDUIT' : 'DOUBLE · CADEAU') : 'CADEAU';
+      if (L.kind === 'mailbox') h.lockLabel = 'LETTRE · CADEAU';
+      else if (c) h.lockLabel = c.burning ? '❄ BOULE DE NEIGE' : c.type === 'vip' ? '★ VIP · CADEAU' : c.type === 'giant' ? (c.delivered === 1 ? '2e CONDUIT' : 'DOUBLE · CADEAU') : 'CADEAU';
+      else h.lockLabel = 'CADEAU';
     } else h.lockPos = null;
 
     // radar + flèches VIP
@@ -1078,6 +1301,9 @@ export class GameEngine {
     }
     h.vip.length = vn;
     h.radarHeading = s.heading;
+    h.wishStars = this.wish.stars;
+    h.wishFrac = this.wish.frac;
+    h.climax = this.climax;
     this.ui.setInvuln(s.invuln > 0 && s.boostTier === 3 && this.state === 'PLAYING');
     this.ui.update(h, this.vfx.camera, this.time);
   }

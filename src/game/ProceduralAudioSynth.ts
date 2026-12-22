@@ -740,6 +740,23 @@ export class ProceduralAudioSynth {
     }
   }
 
+  /** Petit carillon d'etoile collectee. */
+  star(gold = false) {
+    const base = gold ? 1318.51 : 1046.5;
+    this.bell(base, 0, 0.07, 0.34, { pan: gold ? 0.25 : -0.15, reverb: 0.4 });
+    this.bell(base * 1.5, 0.045, 0.05, 0.26, { pan: gold ? -0.2 : 0.2, reverb: 0.4 });
+    this.tone('sine', base * 2, base * 2, 0.14, 0.025, 0.02, { reverb: 0.3 });
+    if (gold) this.noise(0.18, 'highpass', 6000, 9000, 0.8, 0.03, 0, { reverb: 0.3 });
+  }
+
+  /** Arpege de voeu exauce. */
+  wish() {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093];
+    notes.forEach((f, i) => this.bell(f, i * 0.045, 0.08, 0.5, { pan: (i - 3) * 0.18, reverb: 0.45 }));
+    this.tone('sine', 130.81, 523.25, 0.55, 0.08, 0, { reverb: 0.3 });
+    this.noise(0.55, 'bandpass', 600, 6000, 1.0, 0.1, 0, { reverb: 0.35 });
+  }
+
   extinguish() {
     this.noise(0.5, 'highpass', 5200, 1200, 0.8, 0.22, 0, { reverb: 0.25 });
     this.tone('sine', 1500, 320, 0.35, 0.08, 0.02, { reverb: 0.25 });

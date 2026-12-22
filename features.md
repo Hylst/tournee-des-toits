@@ -1,5 +1,17 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 1.2.0
+
+### Gameplay enrichi
+- ✅ Étoiles de Noël semées sur les toits, les rampes et les guirlandes, avec étoiles dorées rares (3 points de vœu)
+- ✅ Jauge de vœu au HUD : 10 étoiles déclenchent un effet contextuel, souffle polaire qui éteint les feux, sablier +3 s ou pluie de cadeaux
+- ✅ Boîtes aux lettres du Père Noël verrouillables au cadeau : +4 s, points, turbo et combo
+- ✅ Figures nommées et enchaînements : tonneau parfait, double tonneau, donut polaire (drift soutenu 4,2 s), grind d'or (2,5 s)
+- ✅ Dernière Tournée dans les 10 dernières secondes : musique Mode Féerie, feux et VIP plus fréquents, étoiles renforcées
+- ✅ Bilan étendu : lettres livrées et figures, en plus des tonneaux, grinds et du combo
+- ✅ Tests Vitest de la jauge, des vœux, des figures, du climax et de la balistique des boîtes aux lettres
+- ✅ Test Playwright dédié : collecte réelle d'étoile, vœu, figures, climax et bilan
+
 ## Version 1.1.0
 
 ### Boucle de jeu

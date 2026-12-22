@@ -3,6 +3,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import type { ChimneyType, Vec3 } from './core';
+import { WISH_NEEDED } from './gameplay';
 import type { UiSound } from './ProceduralAudioSynth';
 
 export type TouchAction = 'left' | 'right' | 'throttle' | 'brake' | 'drift' | 'jump' | 'gift' | 'snow';
@@ -34,6 +35,9 @@ export interface HudState {
   radar: RadarBlip[];
   radarHeading: number;
   vip: Vec3[];
+  wishStars: number;
+  wishFrac: number;
+  climax: boolean;
 }
 
 export interface ResultStats {
@@ -43,6 +47,8 @@ export interface ResultStats {
   bestCombo: number;
   grinds: number;
   rolls: number;
+  letters: number;
+  tricks: number;
   best: number;
   newBest: boolean;
 }
@@ -81,6 +87,10 @@ const TEMPLATE = /* html */ `
       <span class="combo-t">COMBO</span><span class="combo-n" id="comboN">x1</span>
       <div class="combo-bar"><i id="comboBar"></i></div>
     </div>
+    <div class="wish" id="wishBox">
+      <span class="wish-ico" aria-hidden="true">★</span><span class="wish-t">VOEU</span><span class="wish-n" id="wishN">0/10</span>
+      <div class="wish-bar"><i id="wishBar"></i></div>
+    </div>
   </div>
 
   <div class="hud-tr">
@@ -117,6 +127,7 @@ const TEMPLATE = /* html */ `
   <div id="toasts"></div>
   <div id="popups"></div>
   <div class="fever" id="feverBanner">✦ MODE FÉERIE ×2 ✦</div>
+  <div class="climax" id="climaxBanner">DERNIÈRE TOURNÉE !</div>
   <div class="countdown" id="countdown"></div>
   <div class="invuln" id="invBanner">ULTRA-BOOST · INVINCIBLE</div>
 
@@ -167,6 +178,8 @@ const TEMPLATE = /* html */ `
       <div><b id="resCombo">x1</b><span>Meilleur combo</span></div>
       <div><b id="resGrinds">0</b><span>Grinds</span></div>
       <div><b id="resRolls">0</b><span>Tonneaux</span></div>
+      <div><b id="resLetters">0</b><span>Lettres livrées</span></div>
+      <div><b id="resTricks">0</b><span>Figures</span></div>
       <div><b id="resBest">0</b><span>Record</span></div>
     </div>
     <button class="btn-start" id="restartBtn" type="button"><span>Relancer instantanément</span></button>
@@ -193,6 +206,10 @@ export class UIManager {
   private driftLbl!: HTMLElement;
   private driftBox!: HTMLElement;
   private feverBanner!: HTMLElement;
+  private climaxBanner!: HTMLElement;
+  private wishBox!: HTMLElement;
+  private wishN!: HTMLElement;
+  private wishBar!: HTMLElement;
   private invBanner!: HTMLElement;
   private vignette!: HTMLElement;
   private countdown!: HTMLElement;
@@ -208,7 +225,7 @@ export class UIManager {
   private ti = 0;
   private tpi = 0;
   private tmpV = new THREE.Vector3();
-  private last = { score: -1, mult: -1, deliv: -1, timeTxt: '', speed: -1, danger: false, fever: false, inv: false };
+  private last = { score: -1, mult: -1, deliv: -1, timeTxt: '', speed: -1, danger: false, fever: false, inv: false, climax: false, wishStars: -1 };
   private muteBtn!: HTMLElement;
   private titleBest!: HTMLElement;
 
@@ -243,6 +260,10 @@ export class UIManager {
     this.driftLbl = this.el('driftLbl');
     this.driftBox = this.el('driftBox');
     this.feverBanner = this.el('feverBanner');
+    this.climaxBanner = this.el('climaxBanner');
+    this.wishBox = this.el('wishBox');
+    this.wishN = this.el('wishN');
+    this.wishBar = this.el('wishBar');
     this.invBanner = this.el('invBanner');
     this.vignette = this.el('vignette');
     this.countdown = this.el('countdown');
@@ -361,6 +382,8 @@ export class UIManager {
     this.el('resCombo').textContent = 'x' + r.bestCombo;
     this.el('resGrinds').textContent = String(r.grinds);
     this.el('resRolls').textContent = String(r.rolls);
+    this.el('resLetters').textContent = String(r.letters);
+    this.el('resTricks').textContent = String(r.tricks);
     this.el('resBest').textContent = Math.round(r.best).toLocaleString('fr-FR');
     this.el('resNew').style.display = r.newBest ? 'block' : 'none';
     this.resultsEl.dataset.rank = String(rank.index);
@@ -477,6 +500,17 @@ export class UIManager {
       this.hud.classList.toggle('is-fever', h.fever);
       L.fever = h.fever;
     }
+    if (h.climax !== L.climax) {
+      this.climaxBanner.classList.toggle('on', h.climax);
+      this.hud.classList.toggle('is-climax', h.climax);
+      L.climax = h.climax;
+    }
+    if (h.wishStars !== L.wishStars) {
+      this.wishN.textContent = `${h.wishStars}/${WISH_NEEDED}`;
+      L.wishStars = h.wishStars;
+    }
+    this.wishBar.style.transform = `scaleX(${Math.max(0, Math.min(1, h.wishFrac)).toFixed(3)})`;
+    this.wishBox.classList.toggle('full', h.wishStars >= 9);
     // drift
     this.driftBox.classList.toggle('on', h.drifting);
     if (h.drifting) {

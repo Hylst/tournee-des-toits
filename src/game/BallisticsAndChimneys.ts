@@ -12,6 +12,7 @@ import {
   SNOW_GRAVITY,
   v3,
   type ChimneyData,
+  type MailboxData,
   type Obstacle,
   type Vec3,
 } from './core';
@@ -31,17 +32,20 @@ export function solveBallistic(p0: Vec3, target: Vec3, T: number, g: number, out
 
 export interface LockInfo {
   active: boolean;
+  kind: 'chimney' | 'mailbox';
   chimney: ChimneyData | null;
+  mailbox: MailboxData | null;
   slot: number;
   pos: Vec3;
   needsSnow: boolean;
   dist: number;
 }
 
-export type BallisticEventType = 'delivery' | 'extinguish' | 'burned' | 'splash' | 'poof' | 'smash' | 'giantExpired';
+export type BallisticEventType = 'delivery' | 'mailbox' | 'extinguish' | 'burned' | 'splash' | 'poof' | 'smash' | 'giantExpired';
 export interface BallisticEvent {
   type: BallisticEventType;
   chimney?: ChimneyData;
+  mailbox?: MailboxData;
   slot?: number;
   x: number;
   y: number;
@@ -68,6 +72,7 @@ interface Projectile {
   age: number;
   flight: number;
   target: ChimneyData | null;
+  mailbox: MailboxData | null;
   slot: number;
   tx: number;
   ty: number;
@@ -105,7 +110,7 @@ void main(){
 export class BallisticsAndChimneys {
   readonly group = new THREE.Group();
   readonly events: BallisticEvent[] = [];
-  readonly lock: LockInfo = { active: false, chimney: null, slot: 0, pos: v3(), needsSnow: false, dist: 0 };
+  readonly lock: LockInfo = { active: false, kind: 'chimney', chimney: null, mailbox: null, slot: 0, pos: v3(), needsSnow: false, dist: 0 };
 
   private projectiles: Projectile[] = [];
   private giftCd = 0;
@@ -155,6 +160,7 @@ export class BallisticsAndChimneys {
         age: 0,
         flight: 0.55,
         target: null,
+        mailbox: null,
         slot: 0,
         tx: 0,
         ty: 0,
@@ -195,7 +201,9 @@ export class BallisticsAndChimneys {
     }
     this.events.length = 0;
     this.lock.active = false;
+    this.lock.kind = 'chimney';
     this.lock.chimney = null;
+    this.lock.mailbox = null;
     this.arc.visible = false;
     this.giftCd = this.snowCd = 0;
   }
@@ -214,6 +222,7 @@ export class BallisticsAndChimneys {
       fz = -Math.cos(heading);
     }
     let best: ChimneyData | null = null;
+    let bestMailbox: MailboxData | null = null;
     let bestScore = Infinity;
     let bestSlot = 0;
     const list = this.world.chimneys;
@@ -236,23 +245,59 @@ export class BallisticsAndChimneys {
       if (score < bestScore) {
         bestScore = score;
         best = c;
+        bestMailbox = null;
         bestSlot = slot;
+      }
+    }
+    const boxes = this.world.mailboxes;
+    for (let i = 0; i < boxes.length; i++) {
+      const m = boxes[i];
+      if (m.done) continue;
+      const dx = m.x - sx;
+      const dz = m.z - sz;
+      const dy = m.y + 2.1 - (sy + 1.6);
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > LOCK_RANGE * 0.92 || dist < 2) continue;
+      const hd = Math.hypot(dx, dz) || 1;
+      const dot = (dx * fx + dz * fz) / hd;
+      if (dot < -0.25) continue;
+      const score = dist * (1 + 0.7 * (1 - dot));
+      if (score < bestScore) {
+        bestScore = score;
+        best = null;
+        bestMailbox = m;
+        bestSlot = 0;
       }
     }
     const L = this.lock;
     if (best) {
       const tp = best.slots[bestSlot];
       L.active = true;
+      L.kind = 'chimney';
       L.chimney = best;
+      L.mailbox = null;
       L.slot = bestSlot;
       L.pos.x = tp.x;
       L.pos.y = tp.y;
       L.pos.z = tp.z;
       L.needsSnow = best.burning;
       L.dist = Math.hypot(tp.x - sx, tp.z - sz);
+    } else if (bestMailbox) {
+      L.active = true;
+      L.kind = 'mailbox';
+      L.chimney = null;
+      L.mailbox = bestMailbox;
+      L.slot = 0;
+      L.pos.x = bestMailbox.x;
+      L.pos.y = bestMailbox.y + 2.1;
+      L.pos.z = bestMailbox.z;
+      L.needsSnow = false;
+      L.dist = Math.hypot(bestMailbox.x - sx, bestMailbox.z - sz);
     } else {
       L.active = false;
+      L.kind = 'chimney';
       L.chimney = null;
+      L.mailbox = null;
     }
   }
 
@@ -312,15 +357,17 @@ export class BallisticsAndChimneys {
     this.origin.z = p.z;
     const L = this.lock;
     let tgt: Vec3;
-    if (L.active && L.chimney) {
+    if (L.active && (L.chimney || L.mailbox)) {
       tgt = L.pos;
       p.target = L.chimney;
+      p.mailbox = L.mailbox;
       p.slot = L.slot;
       p.tx = L.pos.x;
       p.ty = L.pos.y;
       p.tz = L.pos.z;
     } else {
       p.target = null;
+      p.mailbox = null;
       if (aim) tgt = aim;
       else tgt = { x: sx - Math.sin(heading) * 26, y: sy + 0.2, z: sz - Math.cos(heading) * 26 };
     }
@@ -367,6 +414,13 @@ export class BallisticsAndChimneys {
     p.pz = p.z;
     p.age += dt;
     // tir verrouillé : on atterrit PILE au centre à t = T (snap garanti)
+    if (p.mailbox && p.age >= p.flight - dt * 0.5) {
+      p.x = p.tx;
+      p.y = p.ty;
+      p.z = p.tz;
+      this.resolveMailbox(p, p.mailbox);
+      return;
+    }
     if (p.target && p.age >= p.flight - dt * 0.5) {
       p.x = p.tx;
       p.y = p.ty;
@@ -379,7 +433,19 @@ export class BallisticsAndChimneys {
     p.y += p.vy * dt;
     p.z += p.vz * dt;
 
-    if (!p.target) {
+    if (!p.target && !p.mailbox) {
+      const boxes = this.world.mailboxes;
+      for (let i = 0; i < boxes.length; i++) {
+        const m = boxes[i];
+        if (m.done || Math.abs(m.x - p.x) > 3 || Math.abs(m.z - p.z) > 3) continue;
+        if (Math.hypot(m.x - p.x, m.y + 2.1 - p.y, m.z - p.z) < 1.9 && p.vy < 4) {
+          p.x = m.x;
+          p.y = m.y + 2.1;
+          p.z = m.z;
+          this.resolveMailbox(p, m);
+          return;
+        }
+      }
       const list = this.world.chimneys;
       for (let i = 0; i < list.length; i++) {
         const c = list[i];
@@ -420,6 +486,31 @@ export class BallisticsAndChimneys {
       }
     }
     if (p.age > 2.4 || p.y < GROUND_Y) this.kill(p);
+  }
+
+  /** Livraison bonus d'une boite aux lettres du Pere Noel. */
+  private resolveMailbox(p: Projectile, m: MailboxData) {
+    this.kill(p);
+    if (p.kind === 'gift' && !m.done) {
+      m.done = true;
+      this.events.push({ type: 'mailbox', mailbox: m, x: p.x, y: p.y, z: p.z });
+    } else {
+      this.events.push({ type: 'poof', x: p.x, y: p.y, z: p.z, kind: p.kind });
+    }
+  }
+
+  /** Livraison instantanee (voeu pluie de cadeaux). */
+  forceDeliver(c: ChimneyData): boolean {
+    if (c.done || c.burning) return false;
+    c.delivered++;
+    const slot = c.capacity === 2 ? Math.min(c.delivered - 1, 1) : 0;
+    const first = c.capacity === 2 && c.delivered === 1;
+    const dbl = c.capacity === 2 && c.delivered >= 2;
+    if (first) c.doubleTimer = 4.0;
+    else c.done = true;
+    const sp = c.slots[slot];
+    this.events.push({ type: 'delivery', chimney: c, slot, x: sp.x, y: sp.y, z: sp.z, first, double: dbl });
+    return true;
   }
 
   /** Règles des 4 types de cheminées. */

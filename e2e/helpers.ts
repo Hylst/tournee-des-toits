@@ -15,6 +15,12 @@ export interface DebugState {
   timer: number;
   best: number;
   muted: boolean;
+  stars: number;
+  wishStars: number;
+  wishes: number;
+  tricks: number;
+  letters: number;
+  climax: boolean;
   audio: { state: string; mode: string; loaded: string[]; musicWanted: boolean; playing: boolean; fever: boolean; muted: boolean };
   touch: { left: boolean; right: boolean; throttle: boolean; brake: boolean; drift: boolean };
 }
@@ -60,6 +66,12 @@ export async function debugState(page: Page): Promise<DebugState> {
       timer: d.timer,
       best: d.best,
       muted: d.muted,
+      stars: d.stars,
+      wishStars: d.wishStars,
+      wishes: d.wishes,
+      tricks: d.tricks,
+      letters: d.letters,
+      climax: d.climax,
       audio: d.audio,
       touch: d.touch,
     };

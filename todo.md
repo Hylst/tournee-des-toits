@@ -1,5 +1,13 @@
 # TODO de La Tournée des Toits
 
+## Gameplay 1.2.0 (22/12/2026)
+
+- [x] Étoiles de Noël et jauge de vœu, effets contextuels : souffle polaire, sablier +3 s, pluie de cadeaux.
+- [x] Boîtes aux lettres du Père Noël verrouillables au cadeau, +4 s et combo.
+- [x] Figures nommées et enchaînements : tonneau parfait, double tonneau, donut polaire, grind d'or.
+- [x] Dernière Tournée dans les 10 dernières secondes : Mode Féerie, feux et VIP renforcés.
+- [x] HUD, bilan, tests Vitest et Playwright dédiés.
+
 ## Audio 1.1.0 (22/12/2026)
 
 - [x] Quatre MP3 locaux générés avec Stable Audio 3 : Nuit polaire (62 s), Mode Féerie (54 s), Ambiance d'hiver (30 s), Fanfare de victoire (5,95 s).

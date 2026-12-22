@@ -11,6 +11,10 @@ Un traîneau à réaction, des toits enneigés et 60 secondes pour livrer les ca
 - 60 secondes au compteur. Chaque livraison ajoute du temps et des points.
 - Les cheminées classiques attendent un cadeau, les dorées un cadeau VIP, les en feu d'abord une boule de neige, les géantes deux cadeaux en moins de 4 secondes.
 - Les cadeaux et les boules de neige visent automatiquement la cheminée verrouillée dans le cône de portée. Au clavier, la souris permet aussi de viser librement.
+- Les étoiles de Noël collectées remplissent la jauge de vœu : à 10 étoiles, un vœu s'exauce selon la situation (souffle polaire qui éteint les feux, sablier +3 s, ou pluie de cadeaux).
+- Les boîtes aux lettres du Père Noël, verrouillées au cadeau, rapportent +4 s et des points.
+- Les figures sont récompensées : tonneau parfait, donut polaire en drift soutenu, grind d'or et enchaînements.
+- Dans les 10 dernières secondes, la Dernière Tournée bascule la musique en Mode Féerie et densifie feux et VIP.
 - Le drift se déclenche en tournant avec Shift (ou le bouton Drift) : trois paliers, puis un boost au relâchement.
 - Un saut sur une guirlande déclenche le grind : points continus et turbo.
 - En cas de chute, le grappin magique ramène le traîneau sur le toit suivant : moins 4 secondes et combo remis à 1.
@@ -50,6 +54,7 @@ tournee-des-toits-game-development/
 │   ├── index.css            # HUD, écrans, commandes tactiles et mouvement réduit
 │   └── game/
 │       ├── core.ts          # Constantes, RNG déterministe, Pool, types du monde
+│       ├── gameplay.ts      # Logique pure : jauge de vœu, figures, climax
 │       ├── save.ts          # Sauvegarde version 1 (record et son)
 │       ├── SleighPhysicsEngine.ts
 │       ├── BallisticsAndChimneys.ts

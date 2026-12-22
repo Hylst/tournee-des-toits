@@ -177,6 +177,28 @@ export interface Garland {
   view: unknown;
 }
 
+export type StarKind = 'star' | 'gold';
+
+export interface StarData {
+  kind: StarKind;
+  x: number;
+  y: number;
+  z: number;
+  collected: boolean;
+  phase: number;
+  view: unknown;
+}
+
+export interface MailboxData {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  done: boolean;
+  phase: number;
+  view: unknown;
+}
+
 export interface Chunk {
   index: number;
   kind: ChunkKind;
@@ -188,6 +210,8 @@ export interface Chunk {
   obstacles: Obstacle[];
   chimneys: ChimneyData[];
   garlands: Garland[];
+  stars: StarData[];
+  mailboxes: MailboxData[];
   sideViews: unknown[];
   streetSlot: number;
 }

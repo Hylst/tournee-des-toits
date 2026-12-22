@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { CLIMAX_TIME, TRICK_CHAIN_WINDOW, TrickTracker, WISH_NEEDED, WishMeter, pickWishEffect, shouldStartClimax } from "./gameplay";
+
+describe("jauge de voeu", () => {
+  it("demarre vide et ne declenche qu au seuil", () => {
+    const w = new WishMeter();
+    expect(w.stars).toBe(0);
+    expect(w.wishes).toBe(0);
+    expect(w.add(1)).toBe(false);
+    expect(w.add(WISH_NEEDED - 2)).toBe(false);
+    expect(w.stars).toBe(WISH_NEEDED - 1);
+    expect(w.add(1)).toBe(true);
+    expect(w.wishes).toBe(1);
+    expect(w.stars).toBe(0);
+    expect(w.frac).toBe(0);
+  });
+
+  it("accepte une etoile doree et garde le surplus", () => {
+    const w = new WishMeter();
+    w.add(8);
+    expect(w.add(3)).toBe(true);
+    expect(w.stars).toBe(1);
+    expect(w.frac).toBeCloseTo(0.1, 6);
+  });
+
+  it("se remet a zero", () => {
+    const w = new WishMeter();
+    w.add(12);
+    w.reset();
+    expect(w.stars).toBe(0);
+    expect(w.wishes).toBe(0);
+  });
+});
+
+describe("choix du voeu", () => {
+  it("priorite au souffle polaire quand un conduit brule", () => {
+    expect(pickWishEffect({ timeLeft: 5, burningNear: 1, giftTargetsNear: 0 })).toBe("frost");
+  });
+
+  it("donne du temps quand le chrono est bas", () => {
+    expect(pickWishEffect({ timeLeft: 20, burningNear: 0, giftTargetsNear: 4 })).toBe("time");
+    expect(pickWishEffect({ timeLeft: 12, burningNear: 0, giftTargetsNear: 4 })).toBe("time");
+  });
+
+  it("offre une pluie de cadeaux sinon", () => {
+    expect(pickWishEffect({ timeLeft: 30, burningNear: 0, giftTargetsNear: 2 })).toBe("gifts");
+  });
+
+  it("retombe sur le sablier sans cible a livrer", () => {
+    expect(pickWishEffect({ timeLeft: 30, burningNear: 0, giftTargetsNear: 0 })).toBe("time");
+  });
+});
+
+describe("figures et enchainements", () => {
+  it("enchaine deux figures dans la fenetre puis repart", () => {
+    const t = new TrickTracker();
+    expect(t.register(1)).toEqual({ chained: false, chain: 1 });
+    expect(t.register(1 + TRICK_CHAIN_WINDOW - 0.1)).toEqual({ chained: true, chain: 2 });
+    expect(t.register(1 + TRICK_CHAIN_WINDOW * 2 + 1)).toEqual({ chained: false, chain: 1 });
+    expect(t.tricks).toBe(3);
+    expect(t.bestChain).toBe(2);
+  });
+
+  it("borne l enchainement et oublie tout au reset", () => {
+    const t = new TrickTracker();
+    t.register(0);
+    t.register(1);
+    t.register(2);
+    t.register(3);
+    t.register(4);
+    expect(t.register(5).chain).toBe(6);
+    t.reset();
+    expect(t.tricks).toBe(0);
+    expect(t.bestChain).toBe(0);
+    expect(t.register(10).chained).toBe(false);
+  });
+});
+
+describe("climax de fin de tournee", () => {
+  it("ne demarre qu une fois dans les dix dernieres secondes", () => {
+    expect(shouldStartClimax(CLIMAX_TIME, false, true)).toBe(true);
+    expect(shouldStartClimax(CLIMAX_TIME + 0.1, false, true)).toBe(false);
+    expect(shouldStartClimax(CLIMAX_TIME, true, true)).toBe(false);
+    expect(shouldStartClimax(0, false, true)).toBe(false);
+    expect(shouldStartClimax(-1, false, true)).toBe(false);
+    expect(shouldStartClimax(CLIMAX_TIME, false, false)).toBe(false);
+  });
+});

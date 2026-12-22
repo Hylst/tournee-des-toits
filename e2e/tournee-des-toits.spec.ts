@@ -197,6 +197,63 @@ test("audio : musiques locales chargees, mode fichier et mute conserve", async (
   expect(tracker.external).toEqual([]);
 });
 
+test("etoiles, voeux, figures et derniere tournee", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  await expect(page.locator("#wishBox")).toBeVisible();
+  await expect(page.locator("#wishN")).toHaveText("0/10");
+
+  // collecte reelle : le traineau est place sous une etoile generee par la ville
+  const placed = await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { collectNearestStar: () => boolean } } }).__tournee;
+    return api.debug.collectNearestStar();
+  });
+  expect(placed).toBe(true);
+  await expect.poll(async () => (await debugState(page)).stars, { timeout: 3_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await debugState(page)).wishStars, { timeout: 3_000 }).toBeGreaterThan(0);
+
+  const addStars = (n: number) =>
+    page.evaluate((count) => {
+      const api = (window as unknown as { __tournee: { debug: { addStars: (n: number) => void } } }).__tournee;
+      api.debug.addStars(count);
+    }, n);
+  const collectedWish = (await debugState(page)).wishStars;
+  expect(collectedWish).toBeGreaterThan(0);
+  await addStars(9 - collectedWish);
+  await expect(page.locator("#wishN")).toHaveText("9/10");
+  await addStars(1);
+  await expect.poll(async () => (await debugState(page)).wishes, { timeout: 3_000 }).toBeGreaterThan(0);
+  await expect(page.locator("#wishN")).toHaveText("0/10");
+
+  const scoreBefore = (await debugState(page)).score;
+  await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { awardTrick: (name?: string) => void } } }).__tournee;
+    api.debug.awardTrick("DONUT POLAIRE");
+    api.debug.awardTrick("GRIND D'OR");
+  });
+  await expect.poll(async () => (await debugState(page)).tricks, { timeout: 3_000 }).toBe(2);
+  expect((await debugState(page)).score).toBeGreaterThan(scoreBefore);
+
+  await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { setTime: (n: number) => void } } }).__tournee;
+    api.debug.setTime(9.8);
+  });
+  await expect.poll(async () => (await debugState(page)).climax, { timeout: 3_000 }).toBe(true);
+  await expect(page.locator("#climaxBanner")).toHaveClass(/on/);
+
+  await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { endRun: () => void } } }).__tournee;
+    api.debug.endRun();
+  });
+  await expect(page.locator("#results")).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator("#resTricks")).toHaveText("2");
+  await expect(page.locator("#resLetters")).toHaveText("0");
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+});
+
 test("fin de tournee, record sauvegarde et sauvegarde abimee", async ({ page }) => {
   const tracker = await trackErrors(page);
   await page.goto("./?debug");

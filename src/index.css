@@ -207,6 +207,52 @@ body,
   background: linear-gradient(100deg, #ff5cf0, #00f0ff);
   animation: feverHue 0.8s linear infinite;
 }
+.wish {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 10px 10px;
+  background: linear-gradient(100deg, rgba(255, 211, 77, 0.2), rgba(255, 140, 0, 0.12));
+  border: 2px solid rgba(255, 211, 77, 0.55);
+  color: #ffe9a8;
+  transform: skewX(-10deg);
+  position: relative;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  box-shadow: 3px 3px 0 rgba(10, 18, 48, 0.7);
+  text-shadow: 1px 1px 0 #0a1230;
+}
+.wish-ico {
+  color: #ffd34d;
+  font-size: 16px;
+  line-height: 1;
+}
+.wish-n {
+  color: #fff;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.wish-bar {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 3px;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.4);
+}
+.wish-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffd34d, #ff8a00);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.15s;
+}
+.wish.full {
+  border-color: #fff3b0;
+  animation: blink 0.4s infinite alternate;
+}
 
 /* ---- cheminées livrées */
 .hud-tr {
@@ -594,6 +640,29 @@ body,
   opacity: 1;
   animation: feverText 0.7s linear infinite;
 }
+.climax {
+  position: absolute;
+  left: 50%;
+  top: 196px;
+  transform: translateX(-50%) skewX(-10deg);
+  font-size: clamp(18px, 2.6vw, 34px);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  color: #ffd34d;
+  text-shadow: 0 0 18px #ff8a00, 3px 3px 0 #0a1230;
+  -webkit-text-stroke: 1.5px #0a1230;
+  paint-order: stroke fill;
+  opacity: 0;
+  white-space: nowrap;
+}
+.climax.on {
+  opacity: 1;
+  animation: dangerPulse 0.55s infinite alternate;
+}
+.is-climax .vignette {
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(255, 150, 40, 0.42) 100%);
+}
 .invuln {
   position: absolute;
   left: 50%;
@@ -924,6 +993,19 @@ body,
     top: 96px;
     font-size: clamp(14px, 4vw, 22px);
   }
+  .climax {
+    top: 126px;
+    font-size: clamp(14px, 4vw, 22px);
+  }
+  .wish {
+    margin-top: 5px;
+    padding: 3px 8px 8px 7px;
+    gap: 4px;
+    font-size: 10px;
+  }
+  .wish-ico {
+    font-size: 12px;
+  }
   .invuln {
     bottom: 46%;
   }
@@ -1018,6 +1100,8 @@ body,
   box-shadow: 8px 8px 0 #ff2d6f, 0 0 50px rgba(0, 240, 255, 0.4);
   transform: skewX(-4deg);
   max-width: min(92vw, 740px);
+  max-height: 94vh;
+  overflow-y: auto;
 }
 .res-kicker {
   letter-spacing: 0.5em;

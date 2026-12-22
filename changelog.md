@@ -1,5 +1,14 @@
 # Changelog de La Tournée des Toits
 
+## 1.2.0 (22/12/2026)
+
+- Étoiles de Noël sur les toits, rampes et guirlandes, étoiles dorées rares, jauge de vœu et effets contextuels (souffle polaire, sablier +3 s, pluie de cadeaux).
+- Boîtes aux lettres du Père Noël verrouillables au cadeau : +4 s, points, turbo et combo.
+- Figures nommées : tonneau parfait, double tonneau, donut polaire, grind d'or, enchaînements avec bonus.
+- Dernière Tournée dans les 10 dernières secondes : bascule Mode Féerie, génération dopée en feux et VIP, étoiles renforcées.
+- HUD enrichi (jauge de vœu, bandeau Dernière Tournée) et bilan étendu (lettres, figures).
+- 34 tests Vitest et 9 E2E Playwright.
+
 ## 1.1.0 (22/12/2026)
 
 - Refonte audio complète : thème principal Nuit polaire (synthwave de Noël 124 BPM, boucle 62 s), variante Mode Féerie (156 BPM, boucle 54 s), ambiance d'hiver en boucle (30 s) et fanfare de victoire, générés localement avec Stable Audio 3.
