@@ -46,6 +46,10 @@ export interface DebugState {
     leftHanded: boolean;
     vibration: boolean;
     tutorialSeen: boolean;
+    skin: string;
+    showGhost: boolean;
+    dailyLog: Record<string, number>;
+    ghosts: Record<string, { mode: string; seed: number; score: number; dateKey: string; samples: { t: number; x: number; y: number; z: number; h: number }[] }>;
   };
   audio: { state: string; mode: string; loaded: string[]; musicWanted: boolean; playing: boolean; fever: boolean; muted: boolean; musicVolume: number; sfxVolume: number; paused: boolean };
   touch: { left: boolean; right: boolean; throttle: boolean; brake: boolean; drift: boolean };
@@ -53,6 +57,10 @@ export interface DebugState {
   steer: number;
   gamepad: { steer: number; throttle: boolean; brake: boolean; drift: boolean; jump: boolean; gift: boolean; snow: boolean; pause: boolean };
   tutorialStep: number;
+  contracts: { label: string; progress: number; target: number; done: boolean; points: number }[];
+  ghost: { active: boolean; seed: number; score: number; samples: number; recorded: number; visible: boolean };
+  express: { id: number; z: number; timer: number }[];
+  dailyLog: Record<string, number>;
 }
 
 export async function trackErrors(page: Page) {
@@ -116,6 +124,10 @@ export async function debugState(page: Page): Promise<DebugState> {
       steer: d.steer,
       gamepad: d.gamepad,
       tutorialStep: d.tutorialStep,
+      contracts: d.contracts,
+      ghost: d.ghost,
+      express: d.express,
+      dailyLog: d.dailyLog,
     };
   });
 }

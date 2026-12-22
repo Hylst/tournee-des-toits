@@ -1838,3 +1838,153 @@ body,
     gap: 6px;
   }
 }
+
+/* ====================================================================== LOT 2 : CONTRATS, DEFI DU JOUR, LIVREES, FANTOME */
+.tool-btn[hidden] {
+  display: none;
+}
+.res-contracts,
+.pause-contracts {
+  margin: 10px auto 0;
+  max-width: 520px;
+  text-align: left;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+  text-transform: none;
+  color: #d8e8ff;
+}
+.res-contracts b,
+.pause-contracts b {
+  display: block;
+  color: #ffd34d;
+  letter-spacing: 0.16em;
+  font-size: 10.5px;
+  margin-bottom: 4px;
+}
+.res-contracts ul,
+.pause-contracts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+.res-contracts li,
+.pause-contracts li {
+  opacity: 0.82;
+}
+.res-contracts li.done,
+.pause-contracts li.done {
+  opacity: 1;
+  color: #ffd34d;
+}
+.pause-contracts[hidden],
+.res-contracts[hidden] {
+  display: none;
+}
+.daily-box {
+  background: rgba(255, 255, 255, 0.05);
+  padding: 8px;
+  border-left: 3px solid #00f0ff;
+}
+.daily-streak {
+  font-size: 12px;
+  color: #fff;
+  margin-bottom: 6px;
+  letter-spacing: 0.03em;
+}
+.daily-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.daily-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 2px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  font-size: 10px;
+  color: #9fb4d8;
+  min-width: 0;
+}
+.daily-day.played {
+  color: #fff;
+  border-color: #00f0ff;
+  background: rgba(0, 240, 255, 0.12);
+}
+.daily-day.medal-bronze {
+  border-color: #d98c4a;
+}
+.daily-day.medal-silver {
+  border-color: #cfd8e8;
+}
+.daily-day.medal-gold {
+  border-color: #ffd34d;
+  background: rgba(255, 211, 77, 0.16);
+}
+.daily-wd {
+  text-transform: capitalize;
+  font-size: 9px;
+  opacity: 0.8;
+}
+.daily-day b {
+  font-size: 13px;
+  color: inherit;
+}
+.daily-sc {
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.skin-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.skin-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid rgba(0, 240, 255, 0.45);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.skin-btn.active {
+  border-color: #ffd34d;
+  background: rgba(255, 211, 77, 0.14);
+}
+.skin-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.skin-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  flex: none;
+}
+.skin-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+.skin-state {
+  font-size: 10px;
+  color: #ffd34d;
+  white-space: nowrap;
+}

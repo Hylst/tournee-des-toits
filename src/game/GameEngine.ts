@@ -4,7 +4,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { FIXED_DELTA, clamp, damp, lerp, v3, type ChimneyData, type GameMode, type GameStateName, type SleighInput, type StarData, type Vec3 } from './core';
-import { STORM_GRAPPINS, TrickTracker, WishMeter, dailySeed, localDateKey, pickWishEffect, shouldStartClimax, type WishEffect } from './gameplay';
+import { EXPRESS_DURATION, EXPRESS_FIRST, EXPRESS_PERIOD, STORM_GRAPPINS, TrickTracker, WishMeter, dailySeed, localDateKey, pickWishEffect, shouldSpawnExpress, shouldStartClimax, type WishEffect } from './gameplay';
 import { recordRun } from './progression';
 import { SleighPhysicsEngine, type PhysEvent, type SleighState } from './SleighPhysicsEngine';
 import { VerticalCityGenerator } from './VerticalCityGenerator';
@@ -16,6 +16,10 @@ import { Atmosphere, buildEnvironmentMap } from './Atmosphere';
 import { SleighModel } from './SleighModel';
 import { defaultSave, readSave, writeSave, type SaveData } from './save';
 import { mapGamepad, mergeSteer, type GamepadInput, type GamepadSnapshot } from './controls';
+import { ContractTracker, makeContracts, type ContractDef } from './contracts';
+import { GHOST_MAX_SAMPLES, GHOST_SAMPLE_INTERVAL, appendGhostSample, type GhostRun, type GhostSample } from './ghost';
+import { skinById, skinUnlocked, type SleighSkin } from './cosmetics';
+import { GhostView } from './GhostView';
 
 const START_Z = -4;
 const RUN_TIME = 60;
@@ -106,6 +110,13 @@ export class GameEngine {
   private driftDonut = false;
   private grindTime = 0;
   private grindGold = false;
+  private contracts = new ContractTracker([]);
+  private ghostSamples: GhostSample[] = [];
+  private ghostClock = 0;
+  private activeGhost: GhostRun | null = null;
+  private ghostView!: GhostView;
+  private nextExpressAt = EXPRESS_FIRST;
+  private pendingSeed: number | null = null;
 
   // scratch
   private tmpV = new THREE.Vector3();
@@ -151,7 +162,7 @@ export class GameEngine {
       timeLabel: 'SECONDES',
       grappins: -1,
     };
-    for (let i = 0; i < 80; i++) this.radarPool.push({ dx: 0, dz: 0, type: 'classic' });
+    for (let i = 0; i < 80; i++) this.radarPool.push({ dx: 0, dz: 0, type: 'classic', express: false });
 
     this.w = container.clientWidth || window.innerWidth;
     this.h = container.clientHeight || window.innerHeight;
@@ -173,6 +184,9 @@ export class GameEngine {
     this.scene.add(this.vfx.group);
     this.model = new SleighModel(env);
     this.scene.add(this.model.group);
+    this.ghostView = new GhostView();
+    this.scene.add(this.ghostView.group);
+    this.applySkin();
     this.ballistics = new BallisticsAndChimneys(this.city, this.vfx);
     this.scene.add(this.ballistics.group);
     this.vfx.resize(this.w, this.h);
@@ -191,6 +205,9 @@ export class GameEngine {
       onSteer: (value) => this.setTouchSteer(value),
       onReplayTips: () => this.replayTips(),
       onTipClose: () => this.dismissTutorial(),
+      onSelectSkin: (skin) => this.selectSkin(skin),
+      onGhostChallenge: () => this.startGhostChallenge(),
+      onReplaySeed: () => this.replaySeed(),
       onUi: (kind) => this.audio.ui(kind),
     });
 
@@ -231,11 +248,90 @@ export class GameEngine {
     if (key === 'steerAnalog') next.steerAnalog = value;
     else if (key === 'autoAccel') next.autoAccel = value;
     else if (key === 'leftHanded') next.leftHanded = value;
+    else if (key === 'showGhost') next.showGhost = value;
     else next.vibration = value;
     this.save = writeSave(next);
     if (key === 'steerAnalog' && !value) this.touchSteer = 0;
     if (key === 'vibration' && value) this.vibrate(30);
     this.ui.applySettings(this.save);
+  }
+
+  private applySkin() {
+    const skin = skinById(this.save.skin);
+    const unlocked = skinUnlocked(skin.id, this.save.trophies.length);
+    this.model.setSkin(unlocked ? skin : skinById('classic'));
+  }
+
+  private selectSkin(skin: SleighSkin) {
+    if (!skinUnlocked(skin, this.save.trophies.length)) return;
+    this.save = writeSave({ ...this.save, skin });
+    this.applySkin();
+    this.ui.setTitleState(this.titleState());
+  }
+
+  private startGhostChallenge() {
+    if (this.state !== 'TITLE_ORBIT') return;
+    const g = this.save.ghosts[this.mode];
+    if (!g) return;
+    if (this.mode === 'defi' && g.dateKey !== localDateKey(new Date())) return;
+    this.pendingSeed = g.seed >>> 0;
+    this.startFromTitle();
+  }
+
+  private replaySeed() {
+    if (this.state === 'TITLE_ORBIT' || !Number.isFinite(this.lastSeed)) return;
+    this.pendingSeed = this.lastSeed >>> 0;
+    this.restart();
+  }
+
+  private completeContracts(list: ContractDef[]) {
+    for (const def of list) {
+      this.addScore(def.points, false, false);
+      this.ui.toast(`CONTRAT REMPLI · ${def.label} +${def.points}`, 'gold');
+      this.vfx.firework(this.physics.s.x, this.physics.s.y + 2, this.physics.s.z, [0xffd34d, 0x70f0ff, 0xffffff]);
+      this.ui.pulseScore();
+    }
+  }
+
+  private spawnExpress(): boolean {
+    if (this.state !== 'PLAYING') return false;
+    const s = this.physics.s;
+    let best: ChimneyData | null = null;
+    let bestScore = Infinity;
+    for (const c of this.city.chimneys) {
+      if (c.done || c.express || c.burning || c.type === 'giant') continue;
+      if (c.z > s.z - 20 || c.z < s.z - 140) continue;
+      const score = Math.abs(c.z - (s.z - 65)) + Math.abs(c.x - s.x) * 0.3;
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    if (!best) return false;
+    best.express = true;
+    best.expressTimer = EXPRESS_DURATION;
+    this.ui.toast('COLIS EXPRESS !', 'gold');
+    const sl = best.slots[0];
+    this.vfx.ring(sl.x, sl.y, sl.z, 0xffd34d, 12, 0.7);
+    return true;
+  }
+
+  private updateExpress(dt: number) {
+    const s = this.physics.s;
+    for (const c of this.city.chimneys) {
+      if (!c.express) continue;
+      if (c.done) continue;
+      c.expressTimer -= dt;
+      if (c.expressTimer <= 0) {
+        c.express = false;
+        c.expressTimer = 0;
+        if (Math.abs(c.z - s.z) < 120) {
+          const sl = c.slots[0];
+          this.tmpV.set(sl.x, sl.y + 1.5, sl.z);
+          this.ui.popup('COLIS EXPRESS MANQUÉ', 'red', this.tmpV, this.vfx.camera);
+        }
+      }
+    }
   }
 
   private replayTips() {
@@ -374,6 +470,25 @@ export class GameEngine {
         get tutorialStep() {
           return engine.tutorialStep;
         },
+        get contracts() {
+          return engine.contracts.snapshot();
+        },
+        get ghost() {
+          return {
+            active: !!engine.activeGhost,
+            seed: engine.activeGhost?.seed ?? 0,
+            score: engine.activeGhost?.score ?? 0,
+            samples: engine.activeGhost?.samples.length ?? 0,
+            recorded: engine.ghostSamples.length,
+            visible: engine.ghostView.group.visible,
+          };
+        },
+        get express() {
+          return engine.city.chimneys.filter((c) => c.express && !c.done).map((c) => ({ id: c.id, z: c.z, timer: c.expressTimer }));
+        },
+        get dailyLog() {
+          return { ...engine.save.dailyLog };
+        },
         get stars() {
           return engine.starsCollected;
         },
@@ -447,6 +562,22 @@ export class GameEngine {
         resume() {
           engine.resumeGame();
         },
+        spawnExpress() {
+          return engine.spawnExpress();
+        },
+        deliverExpress() {
+          const c = engine.city.chimneys.find((ch) => ch.express && !ch.done);
+          return c ? engine.ballistics.forceDeliver(c) : false;
+        },
+        selectSkin(skin: string) {
+          engine.selectSkin(skin as SleighSkin);
+        },
+        startGhostChallenge() {
+          engine.startGhostChallenge();
+        },
+        replaySeed() {
+          engine.replaySeed();
+        },
       },
     };
     (window as unknown as { __tournee?: typeof api }).__tournee = api;
@@ -466,6 +597,7 @@ export class GameEngine {
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.audio.dispose();
     this.ui.dispose();
+    this.ghostView.dispose();
     this.vfx.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -547,6 +679,7 @@ export class GameEngine {
     this.audio.setPaused(true);
     this.audio.setGrind(false);
     this.audio.setDrift(0, 0);
+    this.ui.setPauseContracts(this.contracts.snapshot());
     this.ui.showPause(auto);
   }
 
@@ -698,7 +831,10 @@ export class GameEngine {
   }
 
   private resetRun() {
-    if (this.mode === 'defi') {
+    if (this.pendingSeed !== null) {
+      this.lastSeed = this.pendingSeed >>> 0;
+      this.pendingSeed = null;
+    } else if (this.mode === 'defi') {
       this.lastSeed = dailySeed(new Date());
     } else {
       this.seedCounter = (this.seedCounter * 1664525 + 1013904223) >>> 0;
@@ -706,6 +842,13 @@ export class GameEngine {
     }
     this.city.difficulty = 0;
     this.city.reset(this.lastSeed);
+    this.contracts = new ContractTracker(makeContracts(this.lastSeed));
+    this.ghostSamples = [];
+    this.ghostClock = 0;
+    const savedGhost = this.save.ghosts[this.mode];
+    this.activeGhost = savedGhost && savedGhost.seed === this.lastSeed ? savedGhost : null;
+    this.ghostView.setGhost(this.activeGhost);
+    this.nextExpressAt = EXPRESS_FIRST;
     this.physics.reset(0, 0, START_Z);
     this.physics.place(0, 0, START_Z, 0);
     this.ballistics.reset();
@@ -771,6 +914,8 @@ export class GameEngine {
     this.tutorialStep = 0;
     this.ui.hideTip();
     this.markTutorialSeen();
+    const s = this.physics.s;
+    appendGhostSample(this.ghostSamples, this.playTime, s.x, s.y, s.z, s.heading);
     this.audio.timeUp();
     this.ui.toast(this.mode === 'tempete' ? 'TOURNÉE TERMINÉE !' : 'TEMPS ÉCOULÉ !', 'big');
     this.audio.setGrind(false);
@@ -781,12 +926,14 @@ export class GameEngine {
   private frame = (now: number) => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
-    const real = Math.min(0.1, (now - this.lastNow) / 1000);
+    const rawReal = Math.max(0, (now - this.lastNow) / 1000);
     this.lastNow = now;
+    const real = Math.min(0.1, rawReal);
+    const uiDt = Math.min(0.5, rawReal);
     const wasHalted = this.state === 'PAUSED' || this.state === 'RESUMING';
     if (!wasHalted) this.time += real;
     this.pollGamepad();
-    if (this.state === 'RESUMING') this.updateResume(real);
+    if (this.state === 'RESUMING') this.updateResume(uiDt);
     const halted = this.state === 'PAUSED' || this.state === 'RESUMING';
 
     // slow-mo / hitstop
@@ -809,7 +956,7 @@ export class GameEngine {
     const frozen = this.state === 'HITSTOP';
     const simDt = frozen || halted ? 0 : real * scale;
 
-    if (this.state === 'COUNTDOWN') this.updateCountdown(real);
+    if (this.state === 'COUNTDOWN') this.updateCountdown(uiDt);
     else if (this.state === 'PLAYING' || this.state === 'TIME_OVER') {
       this.acc += simDt;
       let steps = 0;
@@ -821,11 +968,11 @@ export class GameEngine {
       if (steps >= 6) this.acc = 0;
     }
     if (this.goT > 0) {
-      this.goT -= real;
+      this.goT -= uiDt;
       if (this.goT <= 0) this.ui.setCountdown('');
     }
     if (this.state === 'TIME_OVER') {
-      this.overT += real;
+      this.overT += uiDt;
       if (this.overT > 1.7 && !this.resultsShown) this.showResults();
     }
     this.render(halted ? 0 : real, simDt, frozen);
@@ -870,7 +1017,19 @@ export class GameEngine {
       duration: this.mode === 'tempete' ? this.timeLeft : Math.max(0, RUN_TIME - this.timeLeft),
       dateKey: today,
     });
-    this.save = writeSave(rec.save);
+    const prevGhost = rec.save.ghosts[this.mode];
+    let nextSave = rec.save;
+    if (this.ghostSamples.length > 0 && (!prevGhost || rounded > prevGhost.score)) {
+      const ghost: GhostRun = {
+        mode: this.mode,
+        seed: this.lastSeed >>> 0,
+        score: rounded,
+        dateKey: today,
+        samples: this.ghostSamples.slice(0, GHOST_MAX_SAMPLES),
+      };
+      nextSave = { ...rec.save, ghosts: { ...rec.save.ghosts, [this.mode]: ghost } };
+    }
+    this.save = writeSave(nextSave);
     this.resultsUnlocked = rec.unlocked;
     this.bestScore = this.save.best;
     const modeBest = this.mode === 'tournee' ? this.save.best : this.mode === 'tempete' ? this.save.bestTempete : this.save.daily.date === today ? this.save.daily.score : 0;
@@ -888,6 +1047,7 @@ export class GameEngine {
         newBest: rec.newBest,
         mode: this.mode,
         unlocked: rec.unlocked,
+        contracts: this.contracts.snapshot(),
       },
       rankFor(this.score),
     );
@@ -915,9 +1075,19 @@ export class GameEngine {
 
     if (playing) {
       this.playTime += dt;
+      this.ghostClock += dt;
+      while (this.ghostClock >= GHOST_SAMPLE_INTERVAL) {
+        this.ghostClock -= GHOST_SAMPLE_INTERVAL;
+        appendGhostSample(this.ghostSamples, this.playTime, s.x, s.y, s.z, s.heading);
+      }
       if (this.mode === 'tempete') this.timeLeft += dt;
       else this.timeLeft -= dt;
       if (this.fever) this.runFeverTime += dt;
+      const hasExpress = this.city.chimneys.some((c) => c.express && !c.done);
+      if (shouldSpawnExpress(this.playTime, this.nextExpressAt, hasExpress)) {
+        this.nextExpressAt = this.spawnExpress() ? this.playTime + EXPRESS_PERIOD : this.playTime + 2;
+      }
+      this.updateExpress(dt);
       // difficulté adaptative : pression selon la progression, clémence quand le chrono est bas
       let d = clamp(this.playTime / 100, 0, 1);
       if (this.mode === 'tempete') {
@@ -1035,6 +1205,7 @@ export class GameEngine {
       if (dx * dx + dy * dy + dz * dz > 2.6 * 2.6) continue;
       this.city.collectStar(st);
       this.starsCollected++;
+      this.completeContracts(this.contracts.advance('stars', 1));
       const gold = st.kind === 'gold';
       const pts = this.addScore(gold ? 150 : 50, false);
       this.tmpV.set(st.x, st.y, st.z);
@@ -1048,6 +1219,7 @@ export class GameEngine {
 
   /** Exauce le voeu courant selon le contexte. */
   private triggerWish() {
+    this.completeContracts(this.contracts.advance('wishes', 1));
     const s = this.physics.s;
     const burning: ChimneyData[] = [];
     const targets: { c: ChimneyData; d: number }[] = [];
@@ -1110,6 +1282,7 @@ export class GameEngine {
   /** Enregistre une figure : points, enchainement et popup. */
   private registerTrick(name: string, pts: number, cls: string) {
     const res = this.tricks.register(this.time);
+    this.completeContracts(this.contracts.advance('tricks', 1));
     const gained = this.addScore(pts, true);
     if (res.chained) {
       const bonus = this.addScore(100 * Math.min(4, res.chain - 1), true, false);
@@ -1211,6 +1384,7 @@ export class GameEngine {
         if (e.flag) {
           const rolls = e.m ?? 1;
           this.rolls += rolls;
+          this.completeContracts(this.contracts.advance('rolls', rolls));
           this.registerTrick(rolls > 1 ? 'DOUBLE TONNEAU' : 'TONNEAU PARFAIT', 250 * rolls, 'cyan');
           this.audio.barrelRoll();
           vfx.stars(s.x, s.y + 1, s.z, 16, 9);
@@ -1240,6 +1414,7 @@ export class GameEngine {
       }
       case 'grindStart':
         this.grinds++;
+        this.completeContracts(this.contracts.advance('grind', 1));
         this.grindTime = 0;
         this.grindGold = false;
         this.audio.grindStart();
@@ -1352,6 +1527,22 @@ export class GameEngine {
         const c = e.chimney;
         if (!c) break;
         const vip = c.type === 'vip';
+        if (c.express) {
+          c.express = false;
+          c.expressTimer = 0;
+          const expressPts = this.addScore(800, true, false);
+          if (this.mode !== 'tempete') {
+            this.timeLeft += 2;
+            this.ui.timePop('+2.0s', true);
+          } else this.addScore(300, false, false);
+          this.physicsAddTurbo(30);
+          this.ui.toast('COLIS EXPRESS LIVRÉ +' + Math.round(expressPts) + ' PTS', 'gold');
+          vfx.firework(e.x, e.y + 1.4, e.z, [0xffd34d, 0xfff2a8, 0xffffff]);
+          vfx.ring(e.x, e.y + 0.5, e.z, 0xffd34d, 16, 0.8);
+          this.vibrate(25);
+        }
+        this.completeContracts(this.contracts.advance('deliver', 1));
+        if (vip) this.completeContracts(this.contracts.advance('vip', 1));
         let base = vip ? 350 : 100;
         let timeBonus = vip ? 5.0 : 2.5;
         const pts0 = this.addScore(base, true);
@@ -1371,6 +1562,7 @@ export class GameEngine {
         this.delivered++;
         this.mult = Math.min(12, this.mult + 1);
         this.bestMult = Math.max(this.bestMult, this.mult);
+        this.completeContracts(this.contracts.reach('combo', this.bestMult));
         this.comboTimer = this.comboWindow();
         this.ui.pulseCombo();
         if (this.mult >= 8) this.setFever(true);
@@ -1398,6 +1590,7 @@ export class GameEngine {
         const m = e.mailbox;
         if (!m) break;
         this.letters++;
+        this.completeContracts(this.contracts.advance('letters', 1));
         const pts = this.addScore(400, true);
         if (this.mode !== 'tempete') {
           this.timeLeft += 4;
@@ -1406,6 +1599,7 @@ export class GameEngine {
         this.physicsAddTurbo(30);
         this.mult = Math.min(12, this.mult + 1);
         this.bestMult = Math.max(this.bestMult, this.mult);
+        this.completeContracts(this.contracts.reach('combo', this.bestMult));
         this.comboTimer = this.comboWindow();
         this.ui.pulseCombo();
         if (this.mult >= 8) this.setFever(true);
@@ -1499,8 +1693,13 @@ export class GameEngine {
     // palette jour/nuit : feerie chaleureuse en Mode Feerie et derniere tournee
     const feverVis = (this.city.fever = damp(this.city.fever, this.fever ? 1 : 0, 4, real));
 
-    // modèle
+    // modèle + fantôme du record
     this.model.update(real, this.time, a, s, throttle, s.steerSm, boostFrac, feverVis);
+    this.ghostView.update(
+      this.time,
+      this.playTime,
+      this.save.showGhost && !!this.activeGhost && (this.state === 'PLAYING' || this.state === 'HITSTOP' || this.state === 'PAUSED' || this.state === 'RESUMING'),
+    );
 
     // caméra
     if (this.state === 'TITLE_ORBIT') {
@@ -1685,6 +1884,7 @@ export class GameEngine {
         b.dx = dx;
         b.dz = dz;
         b.type = c.type;
+        b.express = c.express;
         h.radar[n] = b;
         n++;
       }

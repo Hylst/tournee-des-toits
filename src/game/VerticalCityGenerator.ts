@@ -106,6 +106,8 @@ export class VerticalCityGenerator implements WorldQuery {
       smokeTimer: 0,
       phase: 0,
       extinguishedAt: -10,
+      express: false,
+      expressTimer: 0,
       obstacle: null,
       view: null,
     }),
@@ -664,6 +666,8 @@ export class VerticalCityGenerator implements WorldQuery {
     ch.phase = this.rng.range(0, 6.28);
     ch.smokeTimer = this.rng.range(0, 0.4);
     ch.extinguishedAt = -10;
+    ch.express = false;
+    ch.expressTimer = 0;
     const topY = ch.y + ch.h + 0.4;
     if (giant) {
       ch.slots[0].x = x - 1.1;

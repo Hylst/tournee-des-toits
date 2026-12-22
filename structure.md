@@ -29,6 +29,11 @@ tournee-des-toits-game-development/
 │       ├── controls.test.ts
 │       ├── controls.ts
 │       ├── GameEngine.ts
+│       ├── GhostView.ts
+│       ├── cosmetics.ts
+│       ├── contracts.ts
+│       ├── daily.ts
+│       ├── ghost.ts
 │       ├── ProceduralAudioSynth.ts
 │       ├── SleighModel.ts
 │       ├── SleighPhysicsEngine.ts
@@ -67,6 +72,11 @@ tournee-des-toits-game-development/
 
 - `core.ts` : constantes de simulation, types du monde, RNG déterministe, Pool, maths des toits inclinés.
 - `controls.ts` : mappage pur de la manette Gamepad API (stick, gâchettes, boutons, croix directionnelle) et fusion du braquage.
+- `contracts.ts` : trois contrats de tournée tirés de la graine, progression, complétion et bonus.
+- `daily.ts` : journal du Défi du jour, série consécutive, grille des sept derniers jours et paliers bronze, argent, or.
+- `ghost.ts` : échantillonnage compact du meilleur tour, interpolation de position et de cap, validation des sauvegardes.
+- `cosmetics.ts` : quatre livrées de traîneau (palettes de matériaux) débloquées par nombre de trophées.
+- `GhostView.ts` : traîneau spectral translucide affiché pendant une tentative sur la graine du record.
 - `save.ts` : lecture et écriture défensives de `tournee-des-toits-v1` en version 3, migrations automatiques depuis la v1 (record, son) et la v2 (volumes, top 5, statistiques, trophées), options de commandes et tutoriel.
 - `gameplay.ts` : logique pure des étoiles et vœux, figures, climax, quartiers, modes et graine du Défi du jour.
 - `progression.ts` : 14 trophées, évaluation par tournée et mise à jour des records, top 5 et statistiques.

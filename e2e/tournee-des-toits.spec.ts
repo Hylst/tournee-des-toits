@@ -550,7 +550,7 @@ test("tactile analogique, acceleration auto, gaucher, tutoriel et manette simule
       return { w: r.width, h: r.height };
     }),
   );
-  expect(rowSizes.length).toBe(4);
+  expect(rowSizes.length).toBe(5);
   for (const r of rowSizes) expect(r.h).toBeGreaterThanOrEqual(44);
   await page.getByRole("button", { name: "Fermer les réglages" }).tap();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
@@ -631,4 +631,135 @@ test("tactile analogique, acceleration auto, gaucher, tutoriel et manette simule
   expect(padTracker.errors).toEqual([]);
   expect(padTracker.external).toEqual([]);
   await padContext.close();
+});
+
+
+test("contrats de tournee, carnet du defi du jour et livrees", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  const initial = await debugState(page);
+  expect(initial.contracts).toHaveLength(3);
+  expect(new Set(initial.contracts.map((c) => c.label)).size).toBe(3);
+  await page.getByRole("button", { name: "DÉFI DU JOUR" }).click();
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  expect((await debugState(page)).contracts).toHaveLength(3);
+
+  await page.keyboard.press("KeyP");
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 3_000 }).toBe("PAUSED");
+  await expect(page.locator("#pauseContracts")).toBeVisible();
+  await expect(page.locator("#pauseContracts li")).toHaveCount(3);
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await waitForPlaying(page);
+
+  await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { addScore: (n: number) => void; endRun: () => void } } }).__tournee;
+    api.debug.addScore(9000);
+    api.debug.endRun();
+  });
+  await expect(page.locator("#results")).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator("#resContracts")).toBeVisible();
+  await expect(page.locator("#resContracts li")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Rejouer la même ville" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Changer de mode" }).click();
+  await expect(page.locator("#title")).toBeVisible();
+  await page.getByRole("button", { name: "CARNET DE TOURNÉE" }).click();
+  await expect(page.locator("#carnetPanel")).toBeVisible();
+  await expect(page.locator("#dailyStreak")).toContainText("Série : 1 jour");
+  await expect(page.locator("#dailyStreak")).toContainText("9 000 pts");
+  await expect(page.locator("#dailyGrid .daily-day")).toHaveCount(7);
+  await expect(page.locator("#dailyGrid .daily-day.medal-silver")).toHaveCount(1);
+  await expect(page.locator("#skinList .skin-btn")).toHaveCount(4);
+  await expect(page.locator('#skinList button[data-skin="nordic"]')).toBeDisabled();
+  await page.getByRole("button", { name: "Fermer le carnet" }).click();
+
+  await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}");
+    save.trophies = ["first-delivery", "deliver-20", "combo-12", "fever-30", "letters-3", "wishes-3", "tricks-5", "score-10000", "score-30000", "defi-joue"];
+    localStorage.setItem("tournee-des-toits-v1", JSON.stringify(save));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "CARNET DE TOURNÉE" }).click();
+  await page.locator('#skinList button[data-skin="gold"]').click();
+  await expect(page.locator('#skinList button[data-skin="gold"]')).toHaveAttribute("aria-pressed", "true");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
+  expect(saved.skin).toBe("gold");
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+});
+
+test("colis express, fantome du record et rejouer la meme ville", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  await page.waitForTimeout(500);
+  const spawned = await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { spawnExpress: () => boolean } } }).__tournee;
+    return api.debug.spawnExpress();
+  });
+  expect(spawned).toBe(true);
+  await expect.poll(async () => (await debugState(page)).express.length, { timeout: 3_000 }).toBe(1);
+  const timer1 = (await debugState(page)).express[0].timer;
+  await page.waitForTimeout(400);
+  const timer2 = (await debugState(page)).express[0].timer;
+  expect(timer2).toBeLessThan(timer1);
+
+  const before = await debugState(page);
+  const delivered = await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { deliverExpress: () => boolean } } }).__tournee;
+    return api.debug.deliverExpress();
+  });
+  expect(delivered).toBe(true);
+  await expect.poll(async () => (await debugState(page)).express.length, { timeout: 3_000 }).toBe(0);
+  await expect.poll(async () => (await debugState(page)).delivered, { timeout: 3_000 }).toBe(before.delivered + 1);
+  const after = await debugState(page);
+  expect(after.score).toBeGreaterThan(before.score + 700);
+
+  await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { addScore: (n: number) => void; endRun: () => void } } }).__tournee;
+    api.debug.addScore(3000);
+    api.debug.endRun();
+  });
+  await expect(page.locator("#results")).toBeVisible({ timeout: 10_000 });
+  const st = await debugState(page);
+  const ghostSeed = st.save.ghosts.tournee?.seed ?? 0;
+  expect(ghostSeed).toBe(st.seed);
+  expect(st.save.ghosts.tournee?.samples.length ?? 0).toBeGreaterThan(0);
+  const seedBefore = st.seed;
+
+  await page.getByRole("button", { name: "Rejouer la même ville" }).click();
+  await waitForPlaying(page);
+  const replay = await debugState(page);
+  expect(replay.seed).toBe(seedBefore);
+  expect(replay.ghost.active).toBe(true);
+  await expect.poll(async () => (await debugState(page)).ghost.visible, { timeout: 3_000 }).toBe(true);
+
+  await page.keyboard.press("KeyP");
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 3_000 }).toBe("PAUSED");
+  await page.getByRole("button", { name: "Quitter vers le titre" }).click();
+  await expect(page.locator("#title")).toBeVisible();
+  await expect(page.locator("#ghostBtn")).toBeVisible();
+  await page.locator("#ghostBtn").click();
+  await waitForPlaying(page);
+  const challenge = await debugState(page);
+  expect(challenge.seed).toBe(ghostSeed);
+  expect(challenge.ghost.active).toBe(true);
+  await expect.poll(async () => (await debugState(page)).ghost.visible, { timeout: 3_000 }).toBe(true);
+
+  await page.keyboard.press("KeyP");
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 3_000 }).toBe("PAUSED");
+  await page.getByRole("button", { name: "Quitter vers le titre" }).click();
+  await page.getByRole("button", { name: "RÉGLAGES" }).click();
+  await page.locator("label[for=optShowGhost]").click();
+  await page.getByRole("button", { name: "Fermer les réglages" }).click();
+  const disabled = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
+  expect(disabled.showGhost).toBe(false);
+  await page.locator("#ghostBtn").click();
+  await waitForPlaying(page);
+  await page.waitForTimeout(250);
+  expect((await debugState(page)).ghost.visible).toBe(false);
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
 });

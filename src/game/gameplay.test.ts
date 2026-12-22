@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLIMAX_TIME, DISTRICT_LENGTH, STORM_GRAPPINS, TRICK_CHAIN_WINDOW, TrickTracker, WISH_NEEDED, WishMeter, dailySeed, districtForChunk, localDateKey, pickWishEffect, shouldStartClimax } from "./gameplay";
+import { CLIMAX_TIME, DISTRICT_LENGTH, EXPRESS_DURATION, EXPRESS_FIRST, EXPRESS_PERIOD, STORM_GRAPPINS, TRICK_CHAIN_WINDOW, TrickTracker, WISH_NEEDED, WishMeter, dailySeed, districtForChunk, localDateKey, pickWishEffect, shouldSpawnExpress, shouldStartClimax } from "./gameplay";
 
 describe("jauge de voeu", () => {
   it("demarre vide et ne declenche qu au seuil", () => {
@@ -126,5 +126,17 @@ describe("quartiers thematiques", () => {
     expect(districtForChunk(-3)).toBe("marche");
     expect(districtForChunk(4.9)).toBe("vieille");
     expect(districtForChunk(Number.NaN)).toBe("marche");
+  });
+});
+
+describe("colis express", () => {
+  it("planifie une fenetre periodique sans doublon actif", () => {
+    expect(EXPRESS_FIRST).toBe(6);
+    expect(EXPRESS_PERIOD).toBe(16);
+    expect(EXPRESS_DURATION).toBe(12);
+    expect(shouldSpawnExpress(5.9, 6, false)).toBe(false);
+    expect(shouldSpawnExpress(6, 6, false)).toBe(true);
+    expect(shouldSpawnExpress(20, 6, true)).toBe(false);
+    expect(shouldSpawnExpress(Number.NaN, 6, false)).toBe(false);
   });
 });

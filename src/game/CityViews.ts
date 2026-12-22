@@ -391,6 +391,8 @@ export class ChimneyView {
   private beam: THREE.Mesh;
   private done: THREE.Mesh;
   private flames: THREE.Mesh[] = [];
+  private expressBeam: THREE.Mesh;
+  private expressMat: THREE.MeshBasicMaterial;
   private giant = false;
   private h = 3;
 
@@ -401,8 +403,11 @@ export class ChimneyView {
     this.hole2 = new THREE.Mesh(a.circleUp, a.blackMat);
     this.beam = new THREE.Mesh(a.cylOpen, a.beamMat);
     this.beam.scale.set(1.0, 70, 1.0);
+    this.expressMat = new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.expressBeam = new THREE.Mesh(a.cylOpen, this.expressMat);
+    this.expressBeam.visible = false;
     this.done = new THREE.Mesh(a.circleUp, a.doneMat);
-    this.group.add(this.body, this.cap, this.hole1, this.hole2, this.beam, this.done);
+    this.group.add(this.body, this.cap, this.hole1, this.hole2, this.beam, this.expressBeam, this.done);
     for (let i = 0; i < 3; i++) {
       const f = new THREE.Mesh(a.cone, a.flameMats[i % 2]);
       this.flames.push(f);
@@ -443,6 +448,14 @@ export class ChimneyView {
       this.beam.scale.z = s;
     }
     this.done.visible = c.done;
+    this.expressBeam.visible = c.express && !c.done;
+    if (this.expressBeam.visible) {
+      const k = 0.5 + 0.5 * Math.sin(t * 8 + c.phase);
+      const w = 1.2 + 0.7 * k;
+      this.expressBeam.scale.set(w, 16, w);
+      this.expressBeam.position.set(0, c.h + 0.4 + 8, 0);
+      this.expressMat.opacity = 0.28 + 0.32 * k;
+    }
     for (let i = 0; i < this.flames.length; i++) {
       const f = this.flames[i];
       f.visible = c.burning;

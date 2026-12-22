@@ -1,5 +1,17 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 2.2.0
+
+### Gameplay et progression
+- ✅ Trois contrats de tournée déterministes par graine, validés en direct avec toast et bonus, récapitulés dans l'écran de pause et au bilan
+- ✅ Colis express temporaire sur une cheminée dorée avec faisceau dédié, bonus de points, turbo et +2 s, sans pénalité si manqué
+- ✅ Défi du jour suivi : journal local des scores, série de jours consécutifs, grille des sept derniers jours, paliers bronze, argent et or
+- ✅ Fantôme du record : échantillonnage compact de la trajectoire, traîneau spectral interpolé, Défier le record depuis le titre et Rejouer la même ville au bilan
+- ✅ Quatre livrées de traîneau par palettes de matériaux (Rouge classique, Nuit polaire, Pain d'épices, Or des toits), sélection dans le carnet, option Fantôme du record dans les réglages
+- ✅ Sauvegarde v3 étendue et validée défensivement (journal du défi, fantômes, livrée)
+- ✅ Décomptes de lancement, reprise et bilan basés sur le temps réel pour les machines lentes
+- ✅ 70 tests Vitest et 16 E2E Playwright
+
 ## Version 2.1.0
 
 ### Contrôles et confort

@@ -1,5 +1,15 @@
 # Changelog de La Tournée des Toits
 
+## 2.2.0 (22/12/2026)
+
+- Contrats de tournée : trois objectifs déterministes par graine, validés en direct avec bonus, affichés en pause et au bilan.
+- Colis express : cible temporaire sur une cheminée dorée, gros bonus, turbo et +2 s, sans pénalité si manqué.
+- Défi du jour : journal local des scores, série de jours consécutifs, grille des sept derniers jours et paliers bronze, argent, or dans le carnet.
+- Fantôme du record : trajectoire échantillonnée du meilleur tour, rejouée en traîneau spectral en Défi du jour, via Défier le record ou Rejouer la même ville.
+- Quatre livrées de traîneau débloquées par trophées (Rouge classique, Nuit polaire, Pain d'épices, Or des toits), option Fantôme du record dans les réglages.
+- Décomptes de lancement, de reprise et de bilan basés sur le temps réel (plafonné) pour éviter les dérives sur machines lentes.
+- Sauvegarde v3 étendue (journal du défi, fantômes, livrée) avec validation défensive ; 70 tests Vitest et 16 E2E Playwright, build 1028 Ko (278 Ko gzip).
+
 ## 2.1.0 (22/12/2026)
 
 - Contrôles et confort : pause avec P, Échap ou bouton Pause, auto-pause sur perte de focus ou onglet caché, reprise avec décompte 3-2-1 et musique atténuée par passe-bas.

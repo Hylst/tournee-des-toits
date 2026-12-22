@@ -28,6 +28,8 @@ function chimney(partial: Partial<ChimneyData> = {}): ChimneyData {
     smokeTimer: 0,
     phase: 0,
     extinguishedAt: -10,
+    express: false,
+    expressTimer: 0,
     obstacle: null,
     view: null,
     ...partial,

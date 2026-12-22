@@ -22,6 +22,8 @@ Un traîneau à réaction, des toits enneigés et 60 secondes pour livrer les ca
 - Trois modes : Tournée 60 s, Tempête sans fin (trois grappins en réserve, chaque chute en consomme un, la troisième met fin à la tournée) et Défi du jour (même graine pour tout le monde chaque jour).
 - Le carnet de tournée regroupe trophées et statistiques cumulées, les réglages séparent le volume de la musique et celui des effets et proposent le pilotage tactile par glissement, l'accélération automatique, le mode gaucher et la vibration (Android). La sauvegarde locale v3 (migrée automatiquement depuis la v1 et la v2) conserve les records, top 5 par mode, médailles et réglages.
 - La pause se déclenche avec P, Échap ou le bouton Pause, et automatiquement quand l'onglet perd le focus ou devient caché ; la reprise passe par un court décompte 3-2-1. Une première tournée affiche trois conseils contextuels non bloquants, réactivables depuis les réglages.
+- Chaque tournée tire trois contrats déterministes depuis sa graine (livraisons, boîtes aux lettres, figures, grinds, étoiles, vœux, combo, cheminées dorées, tonneaux), validés en direct et récapitulés au bilan avec bonus. Un colis express apparaît périodiquement sur une cheminée dorée clignotante : livré à temps, il rapporte un gros bonus, du turbo et +2 s, sans pénalité s'il est manqué.
+- Le Défi du jour tient un journal local : série de jours consécutifs, grille des sept derniers jours et paliers bronze, argent et or. Le fantôme du record rejoue la trajectoire du meilleur tour sur la même graine (Défi du jour, bouton Défier le record ou Rejouer la même ville), et les trophées débloquent quatre livrées de traîneau.
 - La manette est reconnue via la Gamepad API : stick gauche pour diriger, gâchette droite pour accélérer, gâchette gauche pour freiner, A saut, X cadeau, B boule de neige, LB/RB drift et Start pour la pause.
 
 ## Contrôles
@@ -61,6 +63,11 @@ tournee-des-toits-game-development/
 │   └── game/
 │       ├── core.ts          # Constantes, RNG déterministe, Pool, types du monde
 │       ├── controls.ts      # Mappage pur de la manette et fusion du braquage
+│       ├── contracts.ts     # Contrats de tournée tirés par graine et suivi
+│       ├── daily.ts         # Série, calendrier et paliers du Défi du jour
+│       ├── ghost.ts         # Échantillonnage, interpolation et validation du fantôme
+│       ├── cosmetics.ts     # Livrées de traîneau débloquées par trophées
+│       ├── GhostView.ts     # Traîneau spectral du record
 │       ├── gameplay.ts      # Logique pure : jauge de vœu, figures, climax, quartiers, modes
 │       ├── progression.ts   # Trophées, top 5 et statistiques cumulées
 │       ├── save.ts          # Sauvegarde version 3 (migrations v1 et v2 automatiques)
@@ -90,7 +97,7 @@ npm run build      # build single-file dans dist/
 npx playwright test  # nécessite Chromium (npx playwright install chromium)
 ```
 
-Le build final tient dans un seul fichier `dist/index.html` d'environ 1008 Ko (272 Ko gzip), avec les quatre fichiers publics et les quatre MP3 de `audio/` (2,3 Mo) copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
+Le build final tient dans un seul fichier `dist/index.html` d'environ 1028 Ko (278 Ko gzip), avec les quatre fichiers publics et les quatre MP3 de `audio/` (2,3 Mo) copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
 
 ## Audio
 

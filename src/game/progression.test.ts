@@ -93,6 +93,10 @@ describe("enregistrement d une tournee", () => {
     expect(r.newBest).toBe(true);
     expect(r.save.daily).toEqual({ date: "2026-12-23", score: 100 });
     expect(r.save.bestDefi).toBe(400);
+    expect(r.save.dailyLog).toEqual({ "2026-12-22": 400, "2026-12-23": 100 });
+    const tournee = recordRun(r.save, run({ mode: "tournee", score: 9999, dateKey: "2026-12-24" }));
+    expect(tournee.save.dailyLog).toEqual({ "2026-12-22": 400, "2026-12-23": 100 });
+    expect(r.save.dailyLog).toEqual({ "2026-12-22": 400, "2026-12-23": 100 });
   });
 
   it("debloque le trophee des dix tournees", () => {

@@ -1,5 +1,6 @@
 import type { GameMode } from "./core";
 import { localDateKey } from "./gameplay";
+import { recordDaily } from "./daily";
 import type { SaveData } from "./save";
 
 export interface RunSummary {
@@ -88,6 +89,8 @@ export function recordRun(save: SaveData, run: RunSummary): RecordResult {
     },
     stats: { ...save.stats },
     trophies: [...save.trophies],
+    dailyLog: { ...save.dailyLog },
+    ghosts: { ...save.ghosts },
   };
   let newBest = false;
   if (run.mode === "tournee") {
@@ -107,6 +110,7 @@ export function recordRun(save: SaveData, run: RunSummary): RecordResult {
       newBest = true;
     }
     if (score > s.bestDefi) s.bestDefi = score;
+    s.dailyLog = recordDaily(s.dailyLog, dateKey, score);
   }
   if (score > 0) {
     s.top5[run.mode] = [...s.top5[run.mode], score].sort((a, b) => b - a).slice(0, 5);

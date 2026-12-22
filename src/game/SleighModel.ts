@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Rng, clamp, damp, lerp, wrapPi } from './core';
 import type { SleighState } from './SleighPhysicsEngine';
+import type { SkinDef } from './cosmetics';
 
 const TIER_COLORS = [0x00f0ff, 0x3a8cff, 0xff8a1a, 0xb46bff];
 
@@ -33,6 +34,10 @@ export class SleighModel {
   private lightCol = new THREE.Color(0x00f0ff);
   private whiteCol = new THREE.Color(0xffffff);
   private cyanCol = new THREE.Color(0x00f0ff);
+  private hullMat!: THREE.MeshStandardMaterial;
+  private trimMat!: THREE.MeshStandardMaterial;
+  private lanternGlassMat!: THREE.MeshBasicMaterial;
+  private lanternGlowMat!: THREE.MeshBasicMaterial;
 
   constructor(env: THREE.Texture | null) {
     const rng = new Rng(99);
@@ -88,6 +93,10 @@ export class SleighModel {
     this.lanternGlow = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.lanternGlow.position.copy(lanternBox.position);
     this.tilt.add(lanternPost, lanternBox, this.lanternGlow);
+    this.hullMat = hullMat;
+    this.trimMat = goldMat;
+    this.lanternGlassMat = lanternGlass;
+    this.lanternGlowMat = this.lanternGlow.material as THREE.MeshBasicMaterial;
 
     // ---------------- patins chromés recourbés
     for (const sx of [-1, 1]) {
@@ -284,6 +293,18 @@ export class SleighModel {
     sg.rotateX(-Math.PI / 2);
     this.shadow = new THREE.Mesh(sg, this.shadowMat);
     this.group.add(this.shadow);
+  }
+
+  /** Applique une livree de traineau (palette de materiaux, sans texture). */
+  setSkin(def: SkinDef) {
+    this.hullMat.color.setHex(def.hull);
+    this.hullMat.emissive.setHex(def.hull);
+    this.hullMat.emissiveIntensity = 0.22;
+    this.trimMat.color.setHex(def.trim);
+    this.trimMat.emissive.setHex(def.trim);
+    this.trimMat.emissiveIntensity = 0.25;
+    this.lanternGlassMat.color.setHex(def.lantern);
+    this.lanternGlowMat.color.setHex(def.lantern);
   }
 
   /** interpolation de rendu + animations (réacteurs, Père Noël, tonneau, inclinaisons) */

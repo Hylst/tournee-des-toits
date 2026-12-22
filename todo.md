@@ -1,5 +1,13 @@
 # TODO de La Tournée des Toits
 
+## Gameplay et progression 2.2.0 (22/12/2026)
+
+- [x] Contrats de tournée déterministes, suivi en direct, affichage en pause et au bilan.
+- [x] Colis express temporaire, bonus, turbo et +2 s, sans pénalité.
+- [x] Journal du Défi du jour : série, grille des sept jours, paliers bronze, argent, or.
+- [x] Fantôme du record et graine rejouable (Défier le record, Rejouer la même ville).
+- [x] Livrées de traîneau débloquées par trophées, sauvegarde v3 étendue.
+
 ## Contrôles et confort 2.1.0 (22/12/2026)
 
 - [x] Pause clavier, bouton tactile, auto-pause sur blur et visibilité, reprise avec décompte 3-2-1.

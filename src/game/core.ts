@@ -162,6 +162,8 @@ export interface ChimneyData {
   smokeTimer: number;
   phase: number;
   extinguishedAt: number;
+  express: boolean;
+  expressTimer: number;
   obstacle: Obstacle | null;
   view: unknown;
 }

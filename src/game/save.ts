@@ -1,4 +1,7 @@
 import type { GameMode } from "./core";
+import { isDateKey } from "./daily";
+import { validateGhost, type GhostRun } from "./ghost";
+import { skinById, type SleighSkin } from "./cosmetics";
 
 export const SAVE_KEY = "tournee-des-toits-v1";
 export const SAVE_VERSION = 3;
@@ -38,6 +41,10 @@ export interface SaveData {
   leftHanded: boolean;
   vibration: boolean;
   tutorialSeen: boolean;
+  skin: SleighSkin;
+  showGhost: boolean;
+  dailyLog: Record<string, number>;
+  ghosts: Partial<Record<GameMode, GhostRun>>;
 }
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
@@ -68,6 +75,10 @@ export function defaultSave(): SaveData {
     leftHanded: false,
     vibration: false,
     tutorialSeen: false,
+    skin: "classic",
+    showGhost: true,
+    dailyLog: {},
+    ghosts: {},
   };
 }
 
@@ -131,6 +142,29 @@ function parseDaily(raw: unknown): { date: string; score: number } {
   return { date, score };
 }
 
+function parseDailyLog(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!isRecord(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!isDateKey(k)) continue;
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) continue;
+    out[k] = Math.floor(v);
+  }
+  const keys = Object.keys(out).sort();
+  for (const old of keys.slice(0, Math.max(0, keys.length - 60))) delete out[old];
+  return out;
+}
+
+function parseGhosts(raw: unknown): Partial<Record<GameMode, GhostRun>> {
+  const out: Partial<Record<GameMode, GhostRun>> = {};
+  if (!isRecord(raw)) return out;
+  for (const mode of ["tournee", "tempete", "defi"] as const) {
+    const g = validateGhost(raw[mode]);
+    if (g && g.mode === mode) out[mode] = g;
+  }
+  return out;
+}
+
 function parseTrophies(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
@@ -175,6 +209,10 @@ export function parseSave(raw: string | null): SaveData {
       leftHanded: parsed.leftHanded === true,
       vibration: parsed.vibration === true,
       tutorialSeen: parsed.tutorialSeen === true,
+      skin: skinById(parsed.skin).id,
+      showGhost: typeof parsed.showGhost === "boolean" ? parsed.showGhost : true,
+      dailyLog: parseDailyLog(parsed.dailyLog),
+      ghosts: parseGhosts(parsed.ghosts),
     };
   } catch {
     return defaultSave();

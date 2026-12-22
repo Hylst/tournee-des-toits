@@ -3,18 +3,21 @@
 // ============================================================================
 import * as THREE from 'three';
 import type { ChimneyType, GameMode, Vec3 } from './core';
-import { MODE_INFO, WISH_NEEDED } from './gameplay';
+import { MODE_INFO, WISH_NEEDED, localDateKey } from './gameplay';
 import { TROPHIES } from './progression';
 import type { UiSound } from './ProceduralAudioSynth';
 import type { SaveData } from './save';
+import { DAILY_THRESHOLDS, dailyMedal, dailyStreak, recentDays, type DailyMedal } from './daily';
+import { SKINS, skinUnlocked, type SleighSkin } from './cosmetics';
 
 export type TouchAction = 'left' | 'right' | 'throttle' | 'brake' | 'drift' | 'jump' | 'gift' | 'snow';
-export type SettingKey = 'steerAnalog' | 'autoAccel' | 'leftHanded' | 'vibration';
+export type SettingKey = 'steerAnalog' | 'autoAccel' | 'leftHanded' | 'vibration' | 'showGhost';
 
 export interface RadarBlip {
   dx: number;
   dz: number;
   type: ChimneyType;
+  express?: boolean;
 }
 
 export interface HudState {
@@ -69,6 +72,7 @@ export interface ResultStats {
   newBest: boolean;
   mode: GameMode;
   unlocked: string[];
+  contracts: { label: string; progress: number; target: number; done: boolean; points: number }[];
 }
 
 export const RANKS: { min: number; name: string }[] = [
@@ -188,6 +192,7 @@ const TEMPLATE = /* html */ `
     <div class="mode-desc" id="modeDesc">60 secondes, étoiles, vœux et Dernière Tournée.</div>
     <button class="btn-start" id="startBtn" type="button"><span>LANCER LES RÉACTEURS</span></button>
     <div class="t-tools">
+      <button type="button" class="tool-btn" id="ghostBtn" hidden>DÉFIER LE RECORD</button>
       <button type="button" class="tool-btn" id="carnetBtn">CARNET DE TOURNÉE</button>
       <button type="button" class="tool-btn" id="settingsBtn">RÉGLAGES</button>
     </div>
@@ -222,9 +227,11 @@ const TEMPLATE = /* html */ `
     </div>
     <div class="res-actions">
       <button class="btn-start" id="restartBtn" type="button"><span>Relancer instantanément</span></button>
+      <button class="btn-secondary" id="replaySeedBtn" type="button">Rejouer la même ville</button>
       <button class="btn-secondary" id="menuBtn" type="button">Changer de mode</button>
     </div>
     <div class="res-trophies" id="resTrophies"></div>
+    <div class="res-contracts" id="resContracts" hidden></div>
     <div class="res-credit">Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio.</div>
   </div>
 </div>
@@ -239,6 +246,7 @@ const TEMPLATE = /* html */ `
       <button class="btn-secondary" id="pauseMenu" type="button">Quitter vers le titre</button>
     </div>
     <p class="pause-note">La partie reprend après un court décompte.</p>
+    <div class="pause-contracts" id="pauseContracts" hidden></div>
   </div>
 </div>
 
@@ -254,6 +262,14 @@ const TEMPLATE = /* html */ `
       <button type="button" class="panel-close" id="carnetClose" aria-label="Fermer le carnet">✕</button>
     </div>
     <div class="panel-stats" id="carnetStats"></div>
+    <h3 class="panel-sub">DÉFI DU JOUR</h3>
+    <div class="daily-box">
+      <div class="daily-streak" id="dailyStreak"></div>
+      <div class="daily-grid" id="dailyGrid"></div>
+      <p class="panel-note" id="dailyNote"></p>
+    </div>
+    <h3 class="panel-sub">LIVRÉE DU TRAÎNEAU</h3>
+    <div class="skin-list" id="skinList"></div>
     <h3 class="panel-sub">TROPHÉES <span id="trophyCount"></span></h3>
     <ul class="trophy-list" id="trophyList"></ul>
     <h3 class="panel-sub">MEILLEURS SCORES</h3>
@@ -276,6 +292,7 @@ const TEMPLATE = /* html */ `
     <label class="check-row" for="optAutoAccel"><input type="checkbox" id="optAutoAccel" /><span>Accélération automatique</span></label>
     <label class="check-row" for="optLeftHanded"><input type="checkbox" id="optLeftHanded" /><span>Mode gaucher</span></label>
     <label class="check-row" for="optVibration"><input type="checkbox" id="optVibration" /><span>Vibration (Android)</span></label>
+    <label class="check-row" for="optShowGhost"><input type="checkbox" id="optShowGhost" /><span>Fantôme du record</span></label>
     <button type="button" class="btn-secondary tip-replay" id="replayTipsBtn">Revoir les conseils</button>
     <p class="panel-note">Le bouton M ou COUPER LE SON coupe tout immédiatement. La manette est reconnue automatiquement.</p>
   </div>
@@ -351,6 +368,14 @@ export class UIManager {
   private optVibration!: HTMLInputElement;
   private tutorialTip!: HTMLElement;
   private tutorialText!: HTMLElement;
+  private ghostBtn!: HTMLElement;
+  private optShowGhost!: HTMLInputElement;
+  private resContracts!: HTMLElement;
+  private pauseContracts!: HTMLElement;
+  private dailyStreak!: HTMLElement;
+  private dailyGrid!: HTMLElement;
+  private dailyNote!: HTMLElement;
+  private skinList!: HTMLElement;
 
   constructor(
     private root: HTMLElement,
@@ -368,6 +393,9 @@ export class UIManager {
       onSteer: (value: number) => void;
       onReplayTips: () => void;
       onTipClose: () => void;
+      onSelectSkin: (skin: SleighSkin) => void;
+      onGhostChallenge: () => void;
+      onReplaySeed: () => void;
       onUi?: (kind: UiSound) => void;
     },
   ) {
@@ -431,6 +459,14 @@ export class UIManager {
     this.optVibration = this.el('optVibration') as unknown as HTMLInputElement;
     this.tutorialTip = this.el('tutorialTip');
     this.tutorialText = this.el('tutorialText');
+    this.ghostBtn = this.el('ghostBtn');
+    this.optShowGhost = this.el('optShowGhost') as unknown as HTMLInputElement;
+    this.resContracts = this.el('resContracts');
+    this.pauseContracts = this.el('pauseContracts');
+    this.dailyStreak = this.el('dailyStreak');
+    this.dailyGrid = this.el('dailyGrid');
+    this.dailyNote = this.el('dailyNote');
+    this.skinList = this.el('skinList');
 
     // pools DOM
     const mk = (parent: string, cls: string, n: number, arr: HTMLElement[], html = '') => {
@@ -512,6 +548,21 @@ export class UIManager {
     bindOpt(this.optAutoAccel, 'autoAccel');
     bindOpt(this.optLeftHanded, 'leftHanded');
     bindOpt(this.optVibration, 'vibration');
+    bindOpt(this.optShowGhost, 'showGhost');
+    this.el('ghostBtn').addEventListener('click', () => {
+      this.handlers.onUi?.('start');
+      this.handlers.onGhostChallenge();
+    });
+    this.el('replaySeedBtn').addEventListener('click', () => {
+      this.handlers.onUi?.('confirm');
+      this.handlers.onReplaySeed();
+    });
+    this.skinList.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-skin]');
+      if (!btn || btn.disabled) return;
+      this.handlers.onUi?.('confirm');
+      this.handlers.onSelectSkin(btn.dataset.skin as SleighSkin);
+    });
     this.el('replayTipsBtn').addEventListener('click', () => {
       this.handlers.onUi?.('click');
       this.handlers.onReplayTips();
@@ -640,6 +691,7 @@ export class UIManager {
     this.optAutoAccel.checked = save.autoAccel;
     this.optLeftHanded.checked = save.leftHanded;
     this.optVibration.checked = save.vibration;
+    this.optShowGhost.checked = save.showGhost;
     this.wrap.classList.toggle('left-handed', save.leftHanded);
     for (const btn of Array.from(this.root.querySelectorAll<HTMLElement>('[data-touch="left"], [data-touch="right"]'))) {
       btn.hidden = save.steerAnalog;
@@ -664,6 +716,25 @@ export class UIManager {
     this.hud.removeAttribute('inert');
     const active = document.activeElement as HTMLElement | null;
     if (active && this.pauseEl.contains(active)) active.blur();
+  }
+
+  setPauseContracts(items: { label: string; progress: number; target: number; done: boolean; points: number }[]) {
+    this.pauseContracts.replaceChildren();
+    if (!items.length) {
+      this.pauseContracts.hidden = true;
+      return;
+    }
+    const title = document.createElement('b');
+    title.textContent = 'CONTRATS DE LA TOURNÉE';
+    const ul = document.createElement('ul');
+    for (const it of items) {
+      const li = document.createElement('li');
+      li.textContent = `${it.done ? '✓' : '○'} ${it.label} (${Math.min(it.progress, it.target)}/${it.target})${it.done ? ' +' + it.points : ''}`;
+      li.className = it.done ? 'done' : '';
+      ul.append(li);
+    }
+    this.pauseContracts.append(title, ul);
+    this.pauseContracts.hidden = false;
   }
 
   showTip(text: string) {
@@ -713,6 +784,53 @@ export class UIManager {
       sp.textContent = label;
       d.append(b, sp);
       this.carnetStats.append(d);
+    }
+    const today = localDateKey(new Date());
+    const streak = dailyStreak(save.dailyLog, today);
+    const todayScore = save.dailyLog[today] ?? 0;
+    const todayMedal = todayScore > 0 ? dailyMedal(todayScore) : 'none';
+    const medalName = (m: DailyMedal) => (m === 'gold' ? 'Or' : m === 'silver' ? 'Argent' : m === 'bronze' ? 'Bronze' : '');
+    this.dailyStreak.textContent = `Série : ${streak} jour${streak > 1 ? 's' : ''} · Aujourd'hui : ${Math.round(todayScore).toLocaleString('fr-FR')} pts${todayMedal !== 'none' ? ' · ' + medalName(todayMedal) : ''}`;
+    this.dailyNote.textContent = `Paliers : Bronze ${DAILY_THRESHOLDS.bronze.toLocaleString('fr-FR')} pts · Argent ${DAILY_THRESHOLDS.silver.toLocaleString('fr-FR')} pts · Or ${DAILY_THRESHOLDS.gold.toLocaleString('fr-FR')} pts`;
+    this.dailyGrid.replaceChildren();
+    for (const day of recentDays(save.dailyLog, today, 7)) {
+      const cell = document.createElement('div');
+      cell.className = `daily-day${day.played ? ' played' : ''}${day.medal !== 'none' ? ' medal-' + day.medal : ''}`;
+      cell.setAttribute('aria-label', `${day.dateKey} : ${day.played ? Math.round(day.score).toLocaleString('fr-FR') + ' points' : 'non joué'}`);
+      const wd = document.createElement('span');
+      wd.className = 'daily-wd';
+      wd.textContent = new Date(day.dateKey + 'T00:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', timeZone: 'UTC' });
+      const num = document.createElement('b');
+      num.textContent = day.dateKey.slice(8);
+      const sc = document.createElement('span');
+      sc.className = 'daily-sc';
+      sc.textContent = day.played ? (day.score >= 1000 ? (day.score / 1000).toFixed(1).replace('.', ',') + 'k' : String(Math.round(day.score))) : '·';
+      cell.append(wd, num, sc);
+      this.dailyGrid.append(cell);
+    }
+    this.skinList.replaceChildren();
+    const trophies = save.trophies.length;
+    for (const skin of SKINS) {
+      const unlocked = skinUnlocked(skin.id, trophies);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `skin-btn${save.skin === skin.id ? ' active' : ''}`;
+      btn.dataset.skin = skin.id;
+      btn.disabled = !unlocked;
+      btn.setAttribute('aria-pressed', save.skin === skin.id ? 'true' : 'false');
+      btn.setAttribute('aria-label', `${skin.name}${unlocked ? '' : ` (verrouillée, ${skin.unlockTrophies} trophées)`}`);
+      const sw = document.createElement('span');
+      sw.className = 'skin-swatch';
+      sw.style.background = `#${skin.hull.toString(16).padStart(6, '0')}`;
+      sw.setAttribute('aria-hidden', 'true');
+      const nm = document.createElement('span');
+      nm.className = 'skin-name';
+      nm.textContent = skin.name;
+      const st = document.createElement('span');
+      st.className = 'skin-state';
+      st.textContent = unlocked ? (save.skin === skin.id ? 'Équipée' : 'Choisir') : `${skin.unlockTrophies} trophées`;
+      btn.append(sw, nm, st);
+      this.skinList.append(btn);
     }
     const unlockedCount = TROPHIES.filter((tr) => save.trophies.includes(tr.id)).length;
     this.trophyCount.textContent = `${unlockedCount}/${TROPHIES.length}`;
@@ -769,6 +887,9 @@ export class UIManager {
     if (state.mode === 'tournee') this.titleBest.textContent = `RECORD : ${Math.floor(state.best).toLocaleString('fr-FR')} PTS`;
     else if (state.mode === 'tempete') this.titleBest.textContent = `MEILLEUR SCORE : ${Math.floor(state.bestTempete).toLocaleString('fr-FR')} PTS`;
     else this.titleBest.textContent = `DÉFI DU JOUR : ${Math.floor(state.dailyToday).toLocaleString('fr-FR')} PTS`;
+    const ghost = state.save.ghosts[state.mode];
+    const ghostAvailable = !!ghost && (state.mode !== 'defi' || ghost.dateKey === state.dailyDate);
+    this.ghostBtn.hidden = !ghostAvailable;
     this.renderCarnet(state.save);
     const mv = Math.round(state.save.musicVolume * 100);
     const sv = Math.round(state.save.sfxVolume * 100);
@@ -834,6 +955,20 @@ export class UIManager {
     const names = r.unlocked.map((id) => TROPHIES.find((tr) => tr.id === id)?.name).filter((n): n is string => !!n);
     this.resTrophies.textContent = names.length > 0 ? `TROPHÉE${names.length > 1 ? 'S' : ''} DÉBLOQUÉ${names.length > 1 ? 'S' : ''} : ${names.join(' · ')}` : '';
     this.resTrophies.style.display = names.length > 0 ? 'block' : 'none';
+    this.resContracts.replaceChildren();
+    if (r.contracts.length > 0) {
+      const title = document.createElement('b');
+      title.textContent = 'CONTRATS DE LA TOURNÉE';
+      const ul = document.createElement('ul');
+      for (const it of r.contracts) {
+        const li = document.createElement('li');
+        li.className = it.done ? 'done' : '';
+        li.textContent = `${it.done ? '✓' : '○'} ${it.label} (${Math.min(it.progress, it.target)}/${it.target})${it.done ? ' +' + it.points + ' pts' : ''}`;
+        ul.append(li);
+      }
+      this.resContracts.append(title, ul);
+      this.resContracts.hidden = false;
+    } else this.resContracts.hidden = true;
     this.resultsEl.dataset.rank = String(rank.index);
     this.resultsEl.style.display = 'flex';
     this.reticle.style.display = 'none';

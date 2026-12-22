@@ -126,3 +126,12 @@ export class TrickTracker {
 export function shouldStartClimax(timeLeft: number, already: boolean, modeAllows: boolean): boolean {
   return modeAllows && !already && timeLeft > 0 && timeLeft <= CLIMAX_TIME;
 }
+
+export const EXPRESS_FIRST = 6;
+export const EXPRESS_PERIOD = 16;
+export const EXPRESS_DURATION = 12;
+
+/** Le colis express apparait a echeance s'il n'y en a pas deja un actif. */
+export function shouldSpawnExpress(playTime: number, nextAt: number, hasActive: boolean): boolean {
+  return !hasActive && Number.isFinite(playTime) && Number.isFinite(nextAt) && playTime >= nextAt;
+}

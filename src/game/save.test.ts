@@ -32,6 +32,10 @@ describe("sauvegarde v3 de La Tournee des Toits", () => {
       leftHanded: false,
       vibration: false,
       tutorialSeen: false,
+      skin: "classic",
+      showGhost: true,
+      dailyLog: {},
+      ghosts: {},
     });
     expect(s.stats.runs).toBe(0);
     expect(readSave(memoryStorage())).toEqual(s);
@@ -110,7 +114,30 @@ describe("sauvegarde v3 de La Tournee des Toits", () => {
       vibration: true,
       tutorialSeen: true,
     });
-    const bad = parseSave(JSON.stringify({ version: 3, quality: "ultra", steerAnalog: "oui", autoAccel: 1, leftHanded: null, vibration: {}, tutorialSeen: "true" }));
+    const rich = parseSave(
+      JSON.stringify({
+        version: 3,
+        skin: "gold",
+        showGhost: false,
+        dailyLog: { "2026-12-21": 4000, "2026-12-22": 17000.9, bad: 50, "2026-12-20": -3 },
+        ghosts: {
+          tournee: {
+            mode: "tournee",
+            seed: 42,
+            score: 1234,
+            dateKey: "2026-12-22",
+            samples: [{ t: 0, x: 1, y: 2, z: 3, h: 0 }],
+          },
+          tempete: { mode: "tournee", seed: 1, score: 1, dateKey: "2026-12-22", samples: [{ t: 0, x: 0, y: 0, z: 0, h: 0 }] },
+        },
+      }),
+    );
+    expect(rich.skin).toBe("gold");
+    expect(rich.showGhost).toBe(false);
+    expect(rich.dailyLog).toEqual({ "2026-12-21": 4000, "2026-12-22": 17000 });
+    expect(rich.ghosts.tournee?.seed).toBe(42);
+    expect(rich.ghosts.tempete).toBeUndefined();
+    const bad = parseSave(JSON.stringify({ version: 3, quality: "ultra", steerAnalog: "oui", autoAccel: 1, leftHanded: null, vibration: {}, tutorialSeen: "true", skin: "violet", showGhost: "non", dailyLog: "x", ghosts: [] }));
     expect(bad).toMatchObject({
       quality: "auto",
       steerAnalog: false,
@@ -118,6 +145,10 @@ describe("sauvegarde v3 de La Tournee des Toits", () => {
       leftHanded: false,
       vibration: false,
       tutorialSeen: false,
+      skin: "classic",
+      showGhost: true,
+      dailyLog: {},
+      ghosts: {},
     });
   });
 
@@ -160,9 +191,13 @@ describe("sauvegarde v3 de La Tournee des Toits", () => {
       leftHanded: false,
       vibration: true,
       tutorialSeen: true,
+      skin: "nordic",
+      showGhost: false,
+      dailyLog: { "2026-12-22": 550 },
+      ghosts: {},
     };
     const saved = writeSave(input, storage);
-    expect(saved).toMatchObject({ version: 3, best: 4321, muted: true, musicVolume: 0.75, sfxVolume: 0.25, quality: "medium", steerAnalog: true, vibration: true, tutorialSeen: true });
+    expect(saved).toMatchObject({ version: 3, best: 4321, muted: true, musicVolume: 0.75, sfxVolume: 0.25, quality: "medium", steerAnalog: true, vibration: true, tutorialSeen: true, skin: "nordic", showGhost: false, dailyLog: { "2026-12-22": 550 } });
     expect(JSON.parse(storage.dump()[SAVE_KEY])).toEqual(saved);
   });
 
