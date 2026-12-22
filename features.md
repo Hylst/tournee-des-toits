@@ -1,5 +1,16 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 2.0.0
+
+### Modes, progression et confort
+- ✅ Trois modes : Tournée 60 s, Tempête sans fin (chrono croissant, difficulté croissante, trois grappins, fin à la troisième chute) et Défi du jour (graine dérivée de la date locale, même ville pour tous)
+- ✅ Sélecteur de mode accessible sur l'écran titre, records dédiés par mode
+- ✅ Carnet de tournée : 14 trophées, statistiques cumulées, top 5 par mode
+- ✅ Sauvegarde v2 migrée automatiquement depuis la v1 (record et son conservés) : records, top 5, statistiques, trophées, volumes
+- ✅ Volumes séparés musique et effets dans un panneau Réglages, conservés avec le son coupé
+- ✅ Écran de bilan adapté au mode, trophées débloqués affichés, bouton Changer de mode
+- ✅ 50 tests Vitest et 11 E2E Playwright
+
 ## Version 1.3.0
 
 ### Féerie hivernale chaleureuse

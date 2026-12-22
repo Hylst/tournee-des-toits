@@ -21,7 +21,27 @@ export interface DebugState {
   tricks: number;
   letters: number;
   climax: boolean;
-  audio: { state: string; mode: string; loaded: string[]; musicWanted: boolean; playing: boolean; fever: boolean; muted: boolean };
+  rescuing: boolean;
+  mode: string;
+  grappins: number;
+  seed: number;
+  dailySeed: number;
+  feverSeconds: number;
+  unlocked: string[];
+  save: {
+    version: number;
+    best: number;
+    muted: boolean;
+    musicVolume: number;
+    sfxVolume: number;
+    bestTempete: number;
+    bestDefi: number;
+    daily: { date: string; score: number };
+    top5: Record<string, number[]>;
+    stats: Record<string, number>;
+    trophies: string[];
+  };
+  audio: { state: string; mode: string; loaded: string[]; musicWanted: boolean; playing: boolean; fever: boolean; muted: boolean; musicVolume: number; sfxVolume: number };
   touch: { left: boolean; right: boolean; throttle: boolean; brake: boolean; drift: boolean };
 }
 
@@ -72,6 +92,14 @@ export async function debugState(page: Page): Promise<DebugState> {
       tricks: d.tricks,
       letters: d.letters,
       climax: d.climax,
+      rescuing: d.rescuing,
+      mode: d.mode,
+      grappins: d.grappins,
+      seed: d.seed,
+      dailySeed: d.dailySeed,
+      feverSeconds: d.feverSeconds,
+      unlocked: d.unlocked,
+      save: d.save,
       audio: d.audio,
       touch: d.touch,
     };

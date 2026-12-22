@@ -19,7 +19,8 @@ Un traîneau à réaction, des toits enneigés et 60 secondes pour livrer les ca
 - Un saut sur une guirlande déclenche le grind : points continus et turbo.
 - En cas de chute, le grappin magique ramène le traîneau sur le toit suivant : moins 4 secondes et combo remis à 1.
 - Le combo monte jusqu'à x12. À partir de x8, le mode Féerie double les points et accélère la musique.
-- Le record local est conservé dans le navigateur, avec le réglage du son.
+- Trois modes : Tournée 60 s, Tempête sans fin (trois grappins en réserve, chaque chute en consomme un, la troisième met fin à la tournée) et Défi du jour (même graine pour tout le monde chaque jour).
+- Le carnet de tournée regroupe trophées et statistiques cumulées, les réglages séparent le volume de la musique et celui des effets, et la sauvegarde locale v2 (migrée automatiquement depuis la v1) conserve les records, top 5 par mode, médailles et réglages.
 
 ## Contrôles
 
@@ -54,8 +55,9 @@ tournee-des-toits-game-development/
 │   ├── index.css            # HUD, écrans, commandes tactiles et mouvement réduit
 │   └── game/
 │       ├── core.ts          # Constantes, RNG déterministe, Pool, types du monde
-│       ├── gameplay.ts      # Logique pure : jauge de vœu, figures, climax
-│       ├── save.ts          # Sauvegarde version 1 (record et son)
+│       ├── gameplay.ts      # Logique pure : jauge de vœu, figures, climax, quartiers, modes
+│       ├── progression.ts   # Trophées, top 5 et statistiques cumulées
+│       ├── save.ts          # Sauvegarde version 2 (migration v1 automatique)
 │       ├── SleighPhysicsEngine.ts
 │       ├── BallisticsAndChimneys.ts
 │       ├── VerticalCityGenerator.ts

@@ -189,7 +189,7 @@ test("audio : musiques locales chargees, mode fichier et mute conserve", async (
   await page.keyboard.press("KeyM");
   await expect.poll(async () => (await debugState(page)).audio.muted, { timeout: 3_000 }).toBe(true);
   const saved = await page.evaluate(() => localStorage.getItem("tournee-des-toits-v1"));
-  expect(JSON.parse(saved ?? "{}")).toMatchObject({ version: 1, muted: true });
+  expect(JSON.parse(saved ?? "{}")).toMatchObject({ version: 2, muted: true });
   await page.keyboard.press("KeyM");
   await expect.poll(async () => (await debugState(page)).audio.muted, { timeout: 3_000 }).toBe(false);
 
@@ -254,6 +254,127 @@ test("etoiles, voeux, figures et derniere tournee", async ({ page }) => {
   expect(tracker.external).toEqual([]);
 });
 
+test("modes, tempete, defi du jour, carnet et reglages", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+
+  // carnet de tournee : trophees listes, fermeture par Echap
+  await page.getByRole("button", { name: "CARNET DE TOURNÉE" }).click();
+  await expect(page.locator("#carnetPanel")).toBeVisible();
+  await expect(page.locator("#carnetTitle")).toHaveText("CARNET DE TOURNÉE");
+  expect(await page.locator("#trophyList li").count()).toBeGreaterThanOrEqual(12);
+  await expect(page.locator("#trophyList li.unlocked")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#carnetPanel")).toBeHidden();
+
+  // reglages : volume musique 40 %, persiste en sauvegarde v2
+  await page.getByRole("button", { name: "RÉGLAGES" }).click();
+  await expect(page.locator("#settingsPanel")).toBeVisible();
+  await page.locator("#musicVol").evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.value = "40";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect(page.locator("#musicVolVal")).toHaveText("40 %");
+  await expect.poll(async () => (await debugState(page)).save.musicVolume).toBeCloseTo(0.4, 3);
+  await page.getByRole("button", { name: "Fermer les réglages" }).click();
+  await expect(page.locator("#settingsPanel")).toBeHidden();
+
+  // mode Tempete sans fin : trois grappins, trois chutes
+  await page.getByRole("button", { name: "TEMPÊTE", exact: true }).click();
+  await expect(page.getByRole("button", { name: "TEMPÊTE", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#titleBest")).toContainText("MEILLEUR SCORE");
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  let st = await debugState(page);
+  expect(st.mode).toBe("tempete");
+  expect(st.grappins).toBe(3);
+  await expect(page.locator("#timerLabel")).toHaveText("DURÉE");
+  await expect(page.locator("#grappins")).toBeVisible();
+  await expect.poll(async () => (await debugState(page)).timer, { timeout: 5_000 }).toBeGreaterThan(0.3);
+
+  const fall = () =>
+    page.evaluate(() => {
+      const api = (window as unknown as { __tournee: { debug: { fall: () => void } } }).__tournee;
+      api.debug.fall();
+    });
+  await fall();
+  await expect.poll(async () => (await debugState(page)).grappins, { timeout: 3_000 }).toBe(2);
+  await expect.poll(async () => (await debugState(page)).rescuing, { timeout: 3_000 }).toBe(false);
+  await fall();
+  await expect.poll(async () => (await debugState(page)).grappins, { timeout: 3_000 }).toBe(1);
+  await expect.poll(async () => (await debugState(page)).rescuing, { timeout: 3_000 }).toBe(false);
+  await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { addScore: (n: number) => void } } }).__tournee;
+    api.debug.addScore(321);
+  });
+  await fall();
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 3_000 }).toBe("TIME_OVER");
+  await expect(page.locator("#results")).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator("#resKicker")).toHaveText("TEMPÊTE TERMINÉE");
+  st = await debugState(page);
+  expect(st.save.bestTempete).toBe(321);
+  expect(st.save.top5.tempete).toEqual([321]);
+
+  // retour au menu puis Defi du jour : graine deterministe du jour
+  await page.getByRole("button", { name: "Changer de mode" }).click();
+  await expect(page.locator("#title")).toBeVisible();
+  await page.getByRole("button", { name: "DÉFI DU JOUR", exact: true }).click();
+  await expect(page.locator("#titleBest")).toContainText("DÉFI DU JOUR");
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  st = await debugState(page);
+  expect(st.mode).toBe("defi");
+  expect(st.seed).toBe(st.dailySeed);
+  await expect(page.locator("#timerLabel")).toHaveText("DÉFI DU JOUR");
+  await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { addScore: (n: number) => void; endRun: () => void } } }).__tournee;
+    api.debug.addScore(777);
+    api.debug.endRun();
+  });
+  await expect(page.locator("#results")).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator("#resKicker")).toHaveText("DÉFI DU JOUR TERMINÉ");
+  st = await debugState(page);
+  expect(st.save.daily.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(st.save.daily.score).toBe(777);
+  expect(st.save.trophies).toContain("defi-joue");
+  expect(st.save.top5.defi).toEqual([777]);
+
+  // rechargement : reglages et carnet conserves, trophees visibles
+  await page.reload();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
+  expect(stored).toMatchObject({ version: 2 });
+  expect(stored.musicVolume).toBeCloseTo(0.4, 3);
+  await page.getByRole("button", { name: "CARNET DE TOURNÉE" }).click();
+  await expect(page.locator("#carnetPanel")).toBeVisible();
+  await expect(page.locator("#trophyList li.unlocked")).toHaveCount(1);
+  await expect(page.locator("#trophyList li.unlocked")).toContainText("Défi relevé");
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+});
+
+test("sauvegarde v1 migree en v2 au chargement", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await page.evaluate(() => localStorage.setItem("tournee-des-toits-v1", JSON.stringify({ version: 1, best: 2468, muted: true })));
+  await page.reload();
+  await expect(page.locator("#titleBest")).toContainText("2");
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
+  expect(stored).toMatchObject({ version: 1, best: 2468, muted: true });
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  const st = await debugState(page);
+  expect(st.save.version).toBe(2);
+  expect(st.save.best).toBe(2468);
+  expect(st.muted).toBe(true);
+  await page.keyboard.press("KeyM");
+  await expect.poll(async () => (await debugState(page)).muted, { timeout: 3_000 }).toBe(false);
+  const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
+  expect(migrated).toMatchObject({ version: 2, best: 2468, muted: false });
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+});
+
 test("fin de tournee, record sauvegarde et sauvegarde abimee", async ({ page }) => {
   const tracker = await trackErrors(page);
   await page.goto("./?debug");
@@ -269,7 +390,7 @@ test("fin de tournee, record sauvegarde et sauvegarde abimee", async ({ page }) 
   await expect(page.locator("#resNew")).toBeVisible();
   await expect(page.locator("#results .res-credit")).toContainText("Geoffroy Streit (Hylst)");
   const stored = await page.evaluate(() => localStorage.getItem("tournee-des-toits-v1"));
-  expect(JSON.parse(stored ?? "{}")).toMatchObject({ version: 1, best: 1234 });
+  expect(JSON.parse(stored ?? "{}")).toMatchObject({ version: 2, best: 1234 });
 
   await page.reload();
   await expect(page.locator("#titleBest")).toContainText("234");

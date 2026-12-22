@@ -2,9 +2,11 @@
 //  UIManager : HUD arcade, réticules 3D vers 2D, radar, commandes tactiles et bilan
 // ============================================================================
 import * as THREE from 'three';
-import type { ChimneyType, Vec3 } from './core';
-import { WISH_NEEDED } from './gameplay';
+import type { ChimneyType, GameMode, Vec3 } from './core';
+import { MODE_INFO, WISH_NEEDED } from './gameplay';
+import { TROPHIES } from './progression';
 import type { UiSound } from './ProceduralAudioSynth';
+import type { SaveData } from './save';
 
 export type TouchAction = 'left' | 'right' | 'throttle' | 'brake' | 'drift' | 'jump' | 'gift' | 'snow';
 
@@ -38,6 +40,19 @@ export interface HudState {
   wishStars: number;
   wishFrac: number;
   climax: boolean;
+  timeAscending: boolean;
+  timeLabel: string;
+  grappins: number;
+}
+
+export interface TitleState {
+  mode: GameMode;
+  best: number;
+  bestTempete: number;
+  bestDefi: number;
+  dailyToday: number;
+  dailyDate: string;
+  save: SaveData;
 }
 
 export interface ResultStats {
@@ -51,6 +66,8 @@ export interface ResultStats {
   tricks: number;
   best: number;
   newBest: boolean;
+  mode: GameMode;
+  unlocked: string[];
 }
 
 export const RANKS: { min: number; name: string }[] = [
@@ -76,7 +93,8 @@ const TEMPLATE = /* html */ `
   <div class="vignette" id="vignette"></div>
   <div class="hud-tc">
     <div class="timer" id="timer">60.0</div>
-    <div class="timer-label">SECONDES</div>
+    <div class="timer-label" id="timerLabel">SECONDES</div>
+    <div class="grappins" id="grappins" hidden></div>
     <div class="timepops" id="timePops"></div>
   </div>
 
@@ -153,7 +171,17 @@ const TEMPLATE = /* html */ `
     <h1 class="t-main"><span>LA TOURNÉE</span><span class="t2">DES TOITS</span></h1>
     <div class="t-sub">DRIFT SUR NEIGE</div>
     <div class="t-best" id="titleBest">RECORD : 0 PTS</div>
+    <div class="modes" role="group" aria-label="Mode de jeu">
+      <button type="button" class="mode-btn active" data-mode="tournee" aria-pressed="true">TOURNÉE 60 s</button>
+      <button type="button" class="mode-btn" data-mode="tempete" aria-pressed="false">TEMPÊTE</button>
+      <button type="button" class="mode-btn" data-mode="defi" aria-pressed="false">DÉFI DU JOUR</button>
+    </div>
+    <div class="mode-desc" id="modeDesc">60 secondes, étoiles, vœux et Dernière Tournée.</div>
     <button class="btn-start" id="startBtn" type="button"><span>LANCER LES RÉACTEURS</span></button>
+    <div class="t-tools">
+      <button type="button" class="tool-btn" id="carnetBtn">CARNET DE TOURNÉE</button>
+      <button type="button" class="tool-btn" id="settingsBtn">RÉGLAGES</button>
+    </div>
     <div class="t-keys">
       <div><b>ZQSD</b> / <b>FLÈCHES</b> piloter</div>
       <div><b>SHIFT</b> drift (3 paliers) · tonneau en l'air</div>
@@ -168,7 +196,7 @@ const TEMPLATE = /* html */ `
 
 <div class="screen results" id="results">
   <div class="res-inner">
-    <div class="res-kicker">TOURNÉE TERMINÉE</div>
+    <div class="res-kicker" id="resKicker">TOURNÉE TERMINÉE</div>
     <div class="res-rank" id="resRank">Lutin Piéton</div>
     <div class="res-score"><span id="resScore">0</span><em>PTS</em></div>
     <div class="res-newbest" id="resNew">NOUVEAU RECORD !</div>
@@ -182,8 +210,40 @@ const TEMPLATE = /* html */ `
       <div><b id="resTricks">0</b><span>Figures</span></div>
       <div><b id="resBest">0</b><span>Record</span></div>
     </div>
-    <button class="btn-start" id="restartBtn" type="button"><span>Relancer instantanément</span></button>
+    <div class="res-actions">
+      <button class="btn-start" id="restartBtn" type="button"><span>Relancer instantanément</span></button>
+      <button class="btn-secondary" id="menuBtn" type="button">Changer de mode</button>
+    </div>
+    <div class="res-trophies" id="resTrophies"></div>
     <div class="res-credit">Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio.</div>
+  </div>
+</div>
+
+<div class="panel" id="carnetPanel" role="dialog" aria-modal="true" aria-labelledby="carnetTitle" hidden>
+  <div class="panel-inner">
+    <div class="panel-head">
+      <h2 id="carnetTitle">CARNET DE TOURNÉE</h2>
+      <button type="button" class="panel-close" id="carnetClose" aria-label="Fermer le carnet">✕</button>
+    </div>
+    <div class="panel-stats" id="carnetStats"></div>
+    <h3 class="panel-sub">TROPHÉES <span id="trophyCount"></span></h3>
+    <ul class="trophy-list" id="trophyList"></ul>
+    <h3 class="panel-sub">MEILLEURS SCORES</h3>
+    <div class="top5" id="top5List"></div>
+  </div>
+</div>
+
+<div class="panel" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+  <div class="panel-inner small">
+    <div class="panel-head">
+      <h2 id="settingsTitle">RÉGLAGES</h2>
+      <button type="button" class="panel-close" id="settingsClose" aria-label="Fermer les réglages">✕</button>
+    </div>
+    <label class="slider-row" for="musicVol">Musique <span id="musicVolVal">100 %</span></label>
+    <input type="range" id="musicVol" min="0" max="100" step="5" value="100" aria-label="Volume de la musique" />
+    <label class="slider-row" for="sfxVol">Effets <span id="sfxVolVal">100 %</span></label>
+    <input type="range" id="sfxVol" min="0" max="100" step="5" value="100" aria-label="Volume des effets" />
+    <p class="panel-note">Le bouton M ou COUPER LE SON coupe tout immédiatement.</p>
   </div>
 </div>
 `;
@@ -225,15 +285,36 @@ export class UIManager {
   private ti = 0;
   private tpi = 0;
   private tmpV = new THREE.Vector3();
-  private last = { score: -1, mult: -1, deliv: -1, timeTxt: '', speed: -1, danger: false, fever: false, inv: false, climax: false, wishStars: -1 };
+  private last = { score: -1, mult: -1, deliv: -1, timeTxt: '', speed: -1, danger: false, fever: false, inv: false, climax: false, wishStars: -1, timeLabel: '', grappins: -2 };
   private muteBtn!: HTMLElement;
   private titleBest!: HTMLElement;
+  private timerLabel!: HTMLElement;
+  private grappinsEl!: HTMLElement;
+  private modeDesc!: HTMLElement;
+  private modeButtons: HTMLButtonElement[] = [];
+  private carnetPanel!: HTMLElement;
+  private settingsPanel!: HTMLElement;
+  private carnetStats!: HTMLElement;
+  private trophyCount!: HTMLElement;
+  private trophyList!: HTMLElement;
+  private top5List!: HTMLElement;
+  private musicSlider!: HTMLInputElement;
+  private sfxSlider!: HTMLInputElement;
+  private musicVal!: HTMLElement;
+  private sfxVal!: HTMLElement;
+  private resKicker!: HTMLElement;
+  private resTrophies!: HTMLElement;
+  private lastPanelOpener: HTMLElement | null = null;
+  private mode: GameMode = 'tournee';
 
   constructor(
     private root: HTMLElement,
     private handlers: {
       onStart: () => void;
       onRestart: () => void;
+      onMenu: () => void;
+      onSelectMode: (mode: GameMode) => void;
+      onVolume: (kind: 'music' | 'sfx', value: number) => void;
       onMute: () => boolean;
       onTouch: (action: TouchAction, pressed: boolean) => void;
       onUi?: (kind: UiSound) => void;
@@ -272,6 +353,22 @@ export class UIManager {
     this.resultsEl = this.el('results');
     this.muteBtn = this.el('muteBtn');
     this.titleBest = this.el('titleBest');
+    this.timerLabel = this.el('timerLabel');
+    this.grappinsEl = this.el('grappins');
+    this.modeDesc = this.el('modeDesc');
+    this.carnetPanel = this.el('carnetPanel');
+    this.settingsPanel = this.el('settingsPanel');
+    this.carnetStats = this.el('carnetStats');
+    this.trophyCount = this.el('trophyCount');
+    this.trophyList = this.el('trophyList');
+    this.top5List = this.el('top5List');
+    this.musicSlider = this.el('musicVol') as unknown as HTMLInputElement;
+    this.sfxSlider = this.el('sfxVol') as unknown as HTMLInputElement;
+    this.musicVal = this.el('musicVolVal');
+    this.sfxVal = this.el('sfxVolVal');
+    this.resKicker = this.el('resKicker');
+    this.resTrophies = this.el('resTrophies');
+    this.modeButtons = Array.from(this.root.querySelectorAll<HTMLButtonElement>('.mode-btn'));
 
     // pools DOM
     const mk = (parent: string, cls: string, n: number, arr: HTMLElement[], html = '') => {
@@ -298,6 +395,46 @@ export class UIManager {
       this.handlers.onUi?.('confirm');
       this.handlers.onRestart();
     });
+    this.el('menuBtn').addEventListener('click', () => {
+      this.handlers.onUi?.('back');
+      this.handlers.onMenu();
+    });
+    for (const btn of this.modeButtons) {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.mode as GameMode;
+        this.handlers.onUi?.('click');
+        this.handlers.onSelectMode(mode);
+      });
+    }
+    const carnetBtn = this.el('carnetBtn');
+    carnetBtn.addEventListener('click', () => {
+      this.handlers.onUi?.('click');
+      this.openPanel(this.carnetPanel, carnetBtn);
+    });
+    const settingsBtn = this.el('settingsBtn');
+    settingsBtn.addEventListener('click', () => {
+      this.handlers.onUi?.('click');
+      this.openPanel(this.settingsPanel, settingsBtn);
+    });
+    this.el('carnetClose').addEventListener('click', () => {
+      this.handlers.onUi?.('back');
+      this.closePanels();
+    });
+    this.el('settingsClose').addEventListener('click', () => {
+      this.handlers.onUi?.('back');
+      this.closePanels();
+    });
+    this.musicSlider.addEventListener('input', () => {
+      const v = Math.max(0, Math.min(100, Number(this.musicSlider.value) || 0));
+      this.musicVal.textContent = `${v} %`;
+      this.handlers.onVolume('music', v / 100);
+    });
+    this.sfxSlider.addEventListener('input', () => {
+      const v = Math.max(0, Math.min(100, Number(this.sfxSlider.value) || 0));
+      this.sfxVal.textContent = `${v} %`;
+      this.handlers.onVolume('sfx', v / 100);
+    });
+    window.addEventListener('keydown', this.onWindowKey);
     this.muteBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.handlers.onUi?.('click');
@@ -340,7 +477,126 @@ export class UIManager {
   }
 
   dispose() {
+    window.removeEventListener('keydown', this.onWindowKey);
     this.root.querySelector('.ui-root')?.remove();
+  }
+
+  private onWindowKey = (e: KeyboardEvent) => {
+    if (e.code === 'Escape' && this.isPanelOpen()) {
+      e.preventDefault();
+      this.handlers.onUi?.('back');
+      this.closePanels();
+    }
+  };
+
+  isPanelOpen(): boolean {
+    return !this.carnetPanel.hidden || !this.settingsPanel.hidden;
+  }
+
+  private openPanel(panel: HTMLElement, opener: HTMLElement) {
+    this.closePanels();
+    this.lastPanelOpener = opener;
+    panel.hidden = false;
+    const close = panel.querySelector('.panel-close') as HTMLElement | null;
+    close?.focus();
+  }
+
+  private closePanels() {
+    const wasOpen = this.isPanelOpen();
+    this.carnetPanel.hidden = true;
+    this.settingsPanel.hidden = true;
+    if (wasOpen) this.lastPanelOpener?.focus();
+  }
+
+  private renderCarnet(save: SaveData) {
+    const st = save.stats;
+    const tiles: [string, string][] = [
+      [String(st.runs), 'Tournées'],
+      [String(st.delivered), 'Cheminées livrées'],
+      [String(st.letters), 'Lettres'],
+      [String(st.stars), 'Étoiles'],
+      [String(st.wishes), 'Vœux exaucés'],
+      [String(st.tricks), 'Figures'],
+      ['x' + Math.max(1, st.bestCombo), 'Meilleur combo'],
+      [st.distanceKm.toFixed(1) + ' km', 'Distance'],
+    ];
+    this.carnetStats.replaceChildren();
+    for (const [val, label] of tiles) {
+      const d = document.createElement('div');
+      const b = document.createElement('b');
+      b.textContent = val;
+      const sp = document.createElement('span');
+      sp.textContent = label;
+      d.append(b, sp);
+      this.carnetStats.append(d);
+    }
+    const unlockedCount = TROPHIES.filter((tr) => save.trophies.includes(tr.id)).length;
+    this.trophyCount.textContent = `${unlockedCount}/${TROPHIES.length}`;
+    this.trophyList.replaceChildren();
+    for (const tr of TROPHIES) {
+      const unlocked = save.trophies.includes(tr.id);
+      const li = document.createElement('li');
+      li.className = unlocked ? 'unlocked' : '';
+      const badge = document.createElement('span');
+      badge.textContent = unlocked ? '★' : '☆';
+      badge.setAttribute('aria-hidden', 'true');
+      const body = document.createElement('div');
+      const name = document.createElement('b');
+      name.textContent = tr.name;
+      const desc = document.createElement('span');
+      desc.textContent = tr.description + (unlocked ? ' (débloqué)' : ' (verrouillé)');
+      body.append(name, desc);
+      li.append(badge, body);
+      this.trophyList.append(li);
+    }
+    this.top5List.replaceChildren();
+    for (const mode of ['tournee', 'tempete', 'defi'] as const) {
+      const box = document.createElement('div');
+      const title = document.createElement('b');
+      title.textContent = MODE_INFO[mode].name;
+      box.append(title);
+      const scores = save.top5[mode];
+      if (scores.length === 0) {
+        const p = document.createElement('span');
+        p.textContent = 'Aucun score';
+        box.append(p);
+      } else {
+        const ol = document.createElement('ol');
+        for (const sc of scores) {
+          const li = document.createElement('li');
+          li.textContent = Math.floor(sc).toLocaleString('fr-FR') + ' pts';
+          ol.append(li);
+        }
+        box.append(ol);
+      }
+      this.top5List.append(box);
+    }
+  }
+
+  /** Met a jour l'ecran titre : mode selectionne, records et panneaux. */
+  setTitleState(state: TitleState) {
+    this.mode = state.mode;
+    for (const btn of this.modeButtons) {
+      const on = btn.dataset.mode === state.mode;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    this.modeDesc.textContent = MODE_INFO[state.mode].description;
+    if (state.mode === 'tournee') this.titleBest.textContent = `RECORD : ${Math.floor(state.best).toLocaleString('fr-FR')} PTS`;
+    else if (state.mode === 'tempete') this.titleBest.textContent = `MEILLEUR SCORE : ${Math.floor(state.bestTempete).toLocaleString('fr-FR')} PTS`;
+    else this.titleBest.textContent = `DÉFI DU JOUR : ${Math.floor(state.dailyToday).toLocaleString('fr-FR')} PTS`;
+    this.renderCarnet(state.save);
+    const mv = Math.round(state.save.musicVolume * 100);
+    const sv = Math.round(state.save.sfxVolume * 100);
+    this.musicSlider.value = String(mv);
+    this.sfxSlider.value = String(sv);
+    this.musicVal.textContent = `${mv} %`;
+    this.sfxVal.textContent = `${sv} %`;
+  }
+
+  /** Volume courant du mode (pour le debug). */
+  getMode(): GameMode {
+    return this.mode;
   }
 
   setMuteIcon(muted: boolean) {
@@ -354,8 +610,8 @@ export class UIManager {
   }
 
   // ------------------------------------------------------------- écrans
-  showTitle(best = 0) {
-    this.setBest(best);
+  showTitle() {
+    this.closePanels();
     this.titleEl.style.display = 'flex';
     this.resultsEl.style.display = 'none';
     this.hud.style.display = 'none';
@@ -375,6 +631,7 @@ export class UIManager {
     this.toast(text, 'big');
   }
   showResults(r: ResultStats, rank: { index: number; name: string }) {
+    this.resKicker.textContent = r.mode === 'tempete' ? 'TEMPÊTE TERMINÉE' : r.mode === 'defi' ? 'DÉFI DU JOUR TERMINÉ' : 'TOURNÉE TERMINÉE';
     this.el('resRank').textContent = rank.name;
     this.el('resScore').textContent = Math.round(r.score).toLocaleString('fr-FR');
     this.el('resDeliv').textContent = String(r.delivered);
@@ -386,6 +643,9 @@ export class UIManager {
     this.el('resTricks').textContent = String(r.tricks);
     this.el('resBest').textContent = Math.round(r.best).toLocaleString('fr-FR');
     this.el('resNew').style.display = r.newBest ? 'block' : 'none';
+    const names = r.unlocked.map((id) => TROPHIES.find((tr) => tr.id === id)?.name).filter((n): n is string => !!n);
+    this.resTrophies.textContent = names.length > 0 ? `TROPHÉE${names.length > 1 ? 'S' : ''} DÉBLOQUÉ${names.length > 1 ? 'S' : ''} : ${names.join(' · ')}` : '';
+    this.resTrophies.style.display = names.length > 0 ? 'block' : 'none';
     this.resultsEl.dataset.rank = String(rank.index);
     this.resultsEl.style.display = 'flex';
     this.reticle.style.display = 'none';
@@ -468,10 +728,21 @@ export class UIManager {
       this.timer.textContent = timeTxt;
       L.timeTxt = timeTxt;
     }
-    const danger = secs < 10 && secs > 0;
+    const danger = !h.timeAscending && secs < 10 && secs > 0;
     if (danger !== L.danger) {
       this.timer.classList.toggle('danger', danger);
       L.danger = danger;
+    }
+    if (h.timeLabel !== L.timeLabel) {
+      this.timerLabel.textContent = h.timeLabel;
+      L.timeLabel = h.timeLabel;
+    }
+    if (h.grappins !== L.grappins) {
+      if (h.grappins >= 0) {
+        this.grappinsEl.hidden = false;
+        this.grappinsEl.textContent = `GRAPPINS ${'❄'.repeat(h.grappins)}${'·'.repeat(Math.max(0, 3 - h.grappins))}`;
+      } else this.grappinsEl.hidden = true;
+      L.grappins = h.grappins;
     }
     const sc = Math.round(h.score);
     if (sc !== L.score) {

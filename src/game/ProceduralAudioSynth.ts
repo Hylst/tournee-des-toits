@@ -77,6 +77,10 @@ export class ProceduralAudioSynth {
   private sfxBus!: GainNode;
   private engineBus!: GainNode;
   private ambienceBus!: GainNode;
+  private musicVolNode!: GainNode;
+  private sfxVolNode!: GainNode;
+  private musicVol = 1;
+  private sfxVol = 1;
   private reverb!: ConvolverNode;
   private white!: AudioBuffer;
   private pink!: AudioBuffer;
@@ -137,6 +141,8 @@ export class ProceduralAudioSynth {
       playing: this.musicFileActive || this.musicTimer !== null,
       fever: this.fever,
       muted: this.muted,
+      musicVolume: this.musicVol,
+      sfxVolume: this.sfxVol,
     };
   }
 
@@ -163,21 +169,27 @@ export class ProceduralAudioSynth {
     this.master.connect(limiter);
     limiter.connect(ctx.destination);
 
+    this.musicVolNode = ctx.createGain();
+    this.musicVolNode.gain.value = this.musicVol;
+    this.musicVolNode.connect(this.master);
+    this.sfxVolNode = ctx.createGain();
+    this.sfxVolNode.gain.value = this.sfxVol;
+    this.sfxVolNode.connect(this.master);
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = 0.52;
-    this.musicBus.connect(this.master);
+    this.musicBus.connect(this.musicVolNode);
     this.synthBus = ctx.createGain();
     this.synthBus.gain.value = 0.62;
-    this.synthBus.connect(this.master);
+    this.synthBus.connect(this.musicVolNode);
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = 0.95;
-    this.sfxBus.connect(this.master);
+    this.sfxBus.connect(this.sfxVolNode);
     this.engineBus = ctx.createGain();
     this.engineBus.gain.value = 0.62;
-    this.engineBus.connect(this.master);
+    this.engineBus.connect(this.sfxVolNode);
     this.ambienceBus = ctx.createGain();
     this.ambienceBus.gain.value = 0.55;
-    this.ambienceBus.connect(this.master);
+    this.ambienceBus.connect(this.musicVolNode);
 
     // réverbération procédurale
     this.reverb = ctx.createConvolver();
@@ -185,7 +197,7 @@ export class ProceduralAudioSynth {
     const reverbOut = ctx.createGain();
     reverbOut.gain.value = 0.34;
     this.reverb.connect(reverbOut);
-    reverbOut.connect(this.master);
+    reverbOut.connect(this.sfxVolNode);
     const synthSend = ctx.createGain();
     synthSend.gain.value = 0.16;
     this.synthBus.connect(synthSend);
@@ -502,6 +514,20 @@ export class ProceduralAudioSynth {
   toggleMute() {
     this.setMuted(!this.muted);
     return this.muted;
+  }
+
+  /** Volumes separes musique (0..1) et effets (0..1). */
+  setVolumes(music: number, sfx: number) {
+    this.musicVol = clamp01(Number.isFinite(music) ? music : 1);
+    this.sfxVol = clamp01(Number.isFinite(sfx) ? sfx : 1);
+    const c = this.ctx;
+    if (!c) return;
+    this.musicVolNode.gain.setTargetAtTime(this.musicVol, c.currentTime, 0.04);
+    this.sfxVolNode.gain.setTargetAtTime(this.sfxVol, c.currentTime, 0.04);
+  }
+
+  getVolumes() {
+    return { music: this.musicVol, sfx: this.sfxVol };
   }
 
   // ---------------------------------------------------------------- sons continus

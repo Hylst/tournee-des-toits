@@ -1,5 +1,14 @@
 # TODO de La Tournée des Toits
 
+## Modes et progression 2.0.0 (22/12/2026)
+
+- [x] Mode Tempête sans fin : chrono croissant, difficulté croissante, trois grappins, fin à la troisième chute, record dédié.
+- [x] Mode Défi du jour : graine dérivée de la date locale, record du jour, même ville pour tous.
+- [x] Carnet de tournée : 14 trophées, statistiques cumulées, top 5 par mode.
+- [x] Sauvegarde v2 migrée depuis la v1, volumes musique et effets séparés.
+- [x] Panneaux Carnet et Réglages accessibles, bilan adapté au mode, bouton Changer de mode.
+- [x] 50 tests Vitest et 11 E2E Playwright.
+
 ## Graphismes 1.3.0 (22/12/2026)
 
 - [x] Aurores boréales, étoiles filantes, lune et palette ambre/violette en Féerie.

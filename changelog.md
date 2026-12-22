@@ -1,5 +1,13 @@
 # Changelog de La Tournée des Toits
 
+## 2.0.0 (22/12/2026)
+
+- Trois modes : Tournée 60 s, Tempête sans fin avec trois grappins et chrono croissant, Défi du jour à graine datée.
+- Carnet de tournée avec 14 trophées, statistiques cumulées et top 5 par mode.
+- Sauvegarde v2 migrée depuis la v1 : records par mode, top 5, statistiques, trophées, volumes musique et effets séparés.
+- Panneaux Carnet et Réglages accessibles au clavier et au tactile, bilan adapté au mode avec trophées débloqués et retour au menu.
+- 50 tests Vitest et 11 E2E Playwright, build 991 Ko (268 Ko gzip).
+
 ## 1.3.0 (22/12/2026)
 
 - Aurores boréales, étoiles filantes et palette chaleureuse, avec bascule ambre et violette en Mode Féerie et Dernière Tournée.

@@ -3,8 +3,9 @@
 //  difficulté adaptative. États : TITLE_ORBIT → COUNTDOWN → PLAYING ⇄ HITSTOP → TIME_OVER
 // ============================================================================
 import * as THREE from 'three';
-import { FIXED_DELTA, clamp, damp, lerp, v3, type ChimneyData, type GameStateName, type SleighInput, type StarData, type Vec3 } from './core';
-import { TrickTracker, WishMeter, pickWishEffect, shouldStartClimax } from './gameplay';
+import { FIXED_DELTA, clamp, damp, lerp, v3, type ChimneyData, type GameMode, type GameStateName, type SleighInput, type StarData, type Vec3 } from './core';
+import { STORM_GRAPPINS, TrickTracker, WishMeter, dailySeed, localDateKey, pickWishEffect, shouldStartClimax, type WishEffect } from './gameplay';
+import { recordRun } from './progression';
 import { SleighPhysicsEngine, type PhysEvent, type SleighState } from './SleighPhysicsEngine';
 import { VerticalCityGenerator } from './VerticalCityGenerator';
 import { BallisticsAndChimneys, type BallisticEvent } from './BallisticsAndChimneys';
@@ -13,7 +14,7 @@ import { ProceduralAudioSynth } from './ProceduralAudioSynth';
 import { UIManager, rankFor, type HudState, type RadarBlip, type TouchAction } from './UIManager';
 import { Atmosphere, buildEnvironmentMap } from './Atmosphere';
 import { SleighModel } from './SleighModel';
-import { readSave, writeSave, type SaveData } from './save';
+import { defaultSave, readSave, writeSave, type SaveData } from './save';
 
 const START_Z = -4;
 const RUN_TIME = 60;
@@ -77,7 +78,12 @@ export class GameEngine {
   private difficulty = 0;
   private seedCounter = (Math.random() * 1e9) >>> 0;
   private bestScore = 0;
-  private save: SaveData = { version: 1, best: 0, muted: false };
+  private save: SaveData = defaultSave();
+  private mode: GameMode = 'tournee';
+  private grappins = STORM_GRAPPINS;
+  private runFeverTime = 0;
+  private lastSeed = 0;
+  private resultsUnlocked: string[] = [];
   private touch = { left: false, right: false, throttle: false, brake: false, drift: false };
   private counters = { gifts: 0, snows: 0, jumps: 0, drifts: 0 };
   private wish = new WishMeter();
@@ -104,6 +110,7 @@ export class GameEngine {
     this.save = readSave();
     this.bestScore = this.save.best;
     this.audio.setMuted(this.save.muted);
+    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume);
     this.hudState = {
       time: RUN_TIME,
       score: 0,
@@ -128,6 +135,9 @@ export class GameEngine {
       wishStars: 0,
       wishFrac: 0,
       climax: false,
+      timeAscending: false,
+      timeLabel: 'SECONDES',
+      grappins: -1,
     };
     for (let i = 0; i < 80; i++) this.radarPool.push({ dx: 0, dz: 0, type: 'classic' });
 
@@ -158,6 +168,9 @@ export class GameEngine {
     this.ui = new UIManager(container, {
       onStart: () => this.startFromTitle(),
       onRestart: () => this.restart(),
+      onMenu: () => this.returnToTitle(),
+      onSelectMode: (mode) => this.selectMode(mode),
+      onVolume: (kind, value) => this.setVolume(kind, value),
       onMute: () => this.toggleMute(),
       onTouch: (action, pressed) => this.setTouch(action, pressed),
       onUi: (kind) => this.audio.ui(kind),
@@ -165,7 +178,8 @@ export class GameEngine {
 
     this.resetRun();
     this.ui.setMuteIcon(this.audio.muted);
-    this.ui.showTitle(this.bestScore);
+    this.ui.setTitleState(this.titleState());
+    this.ui.showTitle();
     this.installDebug();
 
     window.addEventListener('keydown', this.onKeyDown);
@@ -277,6 +291,36 @@ export class GameEngine {
         get climax() {
           return engine.climax;
         },
+        get rescuing() {
+          return engine.physics.s.rescue.active;
+        },
+        get mode() {
+          return engine.mode;
+        },
+        get grappins() {
+          return engine.grappins;
+        },
+        get seed() {
+          return engine.lastSeed;
+        },
+        get dailySeed() {
+          return dailySeed(new Date());
+        },
+        get feverSeconds() {
+          return engine.runFeverTime;
+        },
+        get unlocked() {
+          return [...engine.resultsUnlocked];
+        },
+        get save() {
+          return JSON.parse(JSON.stringify(engine.save)) as SaveData;
+        },
+        selectMode(mode: string) {
+          if (mode === 'tournee' || mode === 'tempete' || mode === 'defi') engine.selectMode(mode);
+        },
+        fall() {
+          engine.debugFall();
+        },
         addStars(n: number) {
           engine.debugAddStars(n);
         },
@@ -324,6 +368,7 @@ export class GameEngine {
     const c = e.code;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
     if (e.repeat) return;
+    if (this.ui.isPanelOpen()) return;
     this.keys.add(c);
     if (c === 'KeyM') {
       this.ui.setMuteIcon(this.toggleMute());
@@ -385,10 +430,51 @@ export class GameEngine {
   }
 
   // ===================================================================== ÉTATS
+  private titleState() {
+    const today = localDateKey(new Date());
+    return {
+      mode: this.mode,
+      best: this.save.best,
+      bestTempete: this.save.bestTempete,
+      bestDefi: this.save.bestDefi,
+      dailyToday: this.save.daily.date === today ? this.save.daily.score : 0,
+      dailyDate: today,
+      save: this.save,
+    };
+  }
+
+  private selectMode(mode: GameMode) {
+    if (this.state !== 'TITLE_ORBIT') return;
+    this.mode = mode;
+    this.ui.setTitleState(this.titleState());
+  }
+
+  private setVolume(kind: 'music' | 'sfx', value: number) {
+    const v = clamp(value, 0, 1);
+    if (kind === 'music') this.save = writeSave({ ...this.save, musicVolume: v });
+    else this.save = writeSave({ ...this.save, sfxVolume: v });
+    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume);
+  }
+
+  private returnToTitle() {
+    this.audio.stopMusic(0.4);
+    this.audio.setFever(false);
+    this.audio.setGrind(false);
+    this.audio.setDrift(0, 0);
+    this.vfx.grapple(false);
+    this.ui.hideResults();
+    this.resetRun();
+    this.state = 'TITLE_ORBIT';
+    this.resultsShown = false;
+    this.ui.setTitleState(this.titleState());
+    this.ui.showTitle();
+  }
+
   private startFromTitle() {
     if (this.state !== 'TITLE_ORBIT') return;
     this.audio.setFever(false);
     this.audio.init();
+    this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume);
     this.audio.startMusic();
     this.ui.showHud();
     this.beginCountdown();
@@ -405,13 +491,21 @@ export class GameEngine {
   }
 
   private resetRun() {
-    this.seedCounter = (this.seedCounter * 1664525 + 1013904223) >>> 0;
+    if (this.mode === 'defi') {
+      this.lastSeed = dailySeed(new Date());
+    } else {
+      this.seedCounter = (this.seedCounter * 1664525 + 1013904223) >>> 0;
+      this.lastSeed = this.seedCounter;
+    }
     this.city.difficulty = 0;
-    this.city.reset(this.seedCounter);
+    this.city.reset(this.lastSeed);
     this.physics.reset(0, 0, START_Z);
     this.physics.place(0, 0, START_Z, 0);
     this.ballistics.reset();
-    this.timeLeft = RUN_TIME;
+    this.timeLeft = this.mode === 'tempete' ? 0 : RUN_TIME;
+    this.grappins = STORM_GRAPPINS;
+    this.runFeverTime = 0;
+    this.resultsUnlocked = [];
     this.score = 0;
     this.mult = 1;
     this.comboTimer = 0;
@@ -457,10 +551,11 @@ export class GameEngine {
   }
 
   private finishRun() {
+    if (this.state === 'TIME_OVER') return;
     this.state = 'TIME_OVER';
     this.overT = 0;
     this.audio.timeUp();
-    this.ui.toast('TEMPS ÉCOULÉ !', 'big');
+    this.ui.toast(this.mode === 'tempete' ? 'TOURNÉE TERMINÉE !' : 'TEMPS ÉCOULÉ !', 'big');
     this.audio.setGrind(false);
     this.audio.setDrift(0, 0);
   }
@@ -537,14 +632,42 @@ export class GameEngine {
     this.resultsShown = true;
     const s = this.physics.s;
     const rounded = Math.round(this.score);
-    const isNew = rounded > this.bestScore;
-    if (isNew) {
-      this.bestScore = rounded;
-      this.save = writeSave({ ...this.save, best: rounded });
-      this.ui.setBest(rounded);
-    }
+    const today = localDateKey(new Date());
+    const rec = recordRun(this.save, {
+      mode: this.mode,
+      score: rounded,
+      delivered: this.delivered,
+      letters: this.letters,
+      stars: this.starsCollected,
+      wishes: this.wish.wishes,
+      tricks: this.tricks.tricks,
+      bestCombo: this.bestMult,
+      distanceKm: s.distance / 1000,
+      grinds: this.grinds,
+      rolls: this.rolls,
+      feverSeconds: this.runFeverTime,
+      duration: this.mode === 'tempete' ? this.timeLeft : Math.max(0, RUN_TIME - this.timeLeft),
+      dateKey: today,
+    });
+    this.save = writeSave(rec.save);
+    this.resultsUnlocked = rec.unlocked;
+    this.bestScore = this.save.best;
+    const modeBest = this.mode === 'tournee' ? this.save.best : this.mode === 'tempete' ? this.save.bestTempete : this.save.daily.date === today ? this.save.daily.score : 0;
     this.ui.showResults(
-      { score: this.score, delivered: this.delivered, distanceKm: s.distance / 1000, bestCombo: this.bestMult, grinds: this.grinds, rolls: this.rolls, letters: this.letters, tricks: this.tricks.tricks, best: this.bestScore, newBest: isNew },
+      {
+        score: this.score,
+        delivered: this.delivered,
+        distanceKm: s.distance / 1000,
+        bestCombo: this.bestMult,
+        grinds: this.grinds,
+        rolls: this.rolls,
+        letters: this.letters,
+        tricks: this.tricks.tricks,
+        best: modeBest,
+        newBest: rec.newBest,
+        mode: this.mode,
+        unlocked: rec.unlocked,
+      },
       rankFor(this.score),
     );
     this.audio.playResults();
@@ -571,10 +694,15 @@ export class GameEngine {
 
     if (playing) {
       this.playTime += dt;
-      this.timeLeft -= dt;
+      if (this.mode === 'tempete') this.timeLeft += dt;
+      else this.timeLeft -= dt;
+      if (this.fever) this.runFeverTime += dt;
       // difficulté adaptative : pression selon la progression, clémence quand le chrono est bas
       let d = clamp(this.playTime / 100, 0, 1);
-      if (this.timeLeft < 14) d -= 0.3;
+      if (this.mode === 'tempete') {
+        d = clamp(this.playTime / 150, 0, 1);
+        this.city.climax = 0;
+      } else if (this.timeLeft < 14) d -= 0.3;
       else if (this.timeLeft > 40) d += 0.15;
       this.difficulty = damp(this.difficulty, clamp(d, 0, 1), 1, dt);
       this.city.difficulty = this.difficulty;
@@ -625,17 +753,19 @@ export class GameEngine {
         if (wantGift) this.tryFire('gift');
         if (wantSnow) this.tryFire('snow');
       }
-      // alerte chrono
-      if (this.timeLeft < 10 && this.timeLeft > 0) {
-        const sec = Math.ceil(this.timeLeft);
-        if (sec !== this.lastWarnSec) {
-          this.lastWarnSec = sec;
-          this.audio.warn();
+      // alerte chrono et fin de tournee (modes a chrono decroissant uniquement)
+      if (this.mode !== 'tempete') {
+        if (this.timeLeft < 10 && this.timeLeft > 0) {
+          const sec = Math.ceil(this.timeLeft);
+          if (sec !== this.lastWarnSec) {
+            this.lastWarnSec = sec;
+            this.audio.warn();
+          }
+        } else this.lastWarnSec = 99;
+        if (this.timeLeft <= 0) {
+          this.timeLeft = 0;
+          this.finishRun();
         }
-      } else this.lastWarnSec = 99;
-      if (this.timeLeft <= 0) {
-        this.timeLeft = 0;
-        this.finishRun();
       }
     }
     this.ballistics.step(dt);
@@ -648,7 +778,7 @@ export class GameEngine {
   }
 
   private allowClimax(): boolean {
-    return true;
+    return this.mode !== 'tempete';
   }
 
   private resetCombo(announce: boolean) {
@@ -706,7 +836,8 @@ export class GameEngine {
       if (c.burning && dz < 130 && d < 150) burning.push(c);
       if (!c.burning && d < 130) targets.push({ c, d });
     }
-    const effect = pickWishEffect({ timeLeft: this.timeLeft, burningNear: burning.length, giftTargetsNear: targets.length });
+    const picked = pickWishEffect({ timeLeft: this.mode === 'tempete' ? 99 : this.timeLeft, burningNear: burning.length, giftTargetsNear: targets.length });
+    const effect: WishEffect = picked;
     this.audio.wish();
     this.vfx.ring(s.x, s.y + 0.6, s.z, 0xffd34d, 20, 0.9);
     this.vfx.firework(s.x, s.y + 2.0, s.z, [0xffd34d, 0xff5a8a, 0x70f0ff, 0xffffff]);
@@ -723,9 +854,16 @@ export class GameEngine {
       this.audio.extinguish();
       this.ui.toast('SOUFFLE POLAIRE !', 'cyan');
     } else if (effect === 'time') {
-      this.timeLeft += 3;
-      this.ui.timePop('+3.0s', true);
-      this.ui.toast('VOEU EXAUCÉ : SABLIER +3 s', 'gold');
+      if (this.mode === 'tempete') {
+        const bonus = this.addScore(500, true);
+        this.tmpV.set(s.x, s.y + 2.2, s.z);
+        this.ui.popup('+' + Math.round(bonus) + ' VŒU', 'gold', this.tmpV, this.vfx.camera);
+        this.ui.toast('VOEU EXAUCÉ : +500 PTS', 'gold');
+      } else {
+        this.timeLeft += 3;
+        this.ui.timePop('+3.0s', true);
+        this.ui.toast('VOEU EXAUCÉ : SABLIER +3 s', 'gold');
+      }
     } else {
       targets.sort((a, b) => a.d - b.d);
       let n = 0;
@@ -734,9 +872,14 @@ export class GameEngine {
         if (this.ballistics.forceDeliver(t.c)) n++;
       }
       if (n === 0) {
-        this.timeLeft += 3;
-        this.ui.timePop('+3.0s', true);
-        this.ui.toast('VOEU EXAUCÉ : SABLIER +3 s', 'gold');
+        if (this.mode === 'tempete') {
+          const bonus = this.addScore(500, true);
+          this.ui.toast('VOEU EXAUCÉ : +' + Math.round(bonus) + ' PTS', 'gold');
+        } else {
+          this.timeLeft += 3;
+          this.ui.timePop('+3.0s', true);
+          this.ui.toast('VOEU EXAUCÉ : SABLIER +3 s', 'gold');
+        }
       } else this.ui.toast('VOEU EXAUCÉ : PLUIE DE CADEAUX !', 'pink');
     }
     this.ui.pulseScore();
@@ -763,6 +906,10 @@ export class GameEngine {
     for (let i = 0; i < count; i++) {
       if (this.wish.add(1)) this.triggerWish();
     }
+  }
+
+  private debugFall() {
+    if (this.state === 'PLAYING') this.startRescue();
   }
 
   /** API de test : place le traineau sous l'etoile la plus proche pour verifier la collecte reelle. */
@@ -944,17 +1091,29 @@ export class GameEngine {
     }
   }
 
-  /** Filet de sécurité : grappin-renne d'urgence (0,8 s, −4 s, combo remis à 1). */
+  /** Filet de sécurité : grappin-renne d'urgence. En Tempête, chaque chute consomme un grappin. */
   private startRescue() {
     const s = this.physics.s;
     if (s.rescue.active || this.state !== 'PLAYING') return;
+    if (this.mode === 'tempete') {
+      this.grappins = Math.max(0, this.grappins - 1);
+      this.resetCombo(false);
+      this.mult = 1;
+      if (this.grappins <= 0) {
+        this.audio.setGrind(false);
+        this.finishRun();
+        return;
+      }
+      this.ui.toast(`GRAPPIN ${this.grappins}/3`, 'gold');
+    } else {
+      this.timeLeft = Math.max(0.2, this.timeLeft - 4);
+      this.resetCombo(false);
+      this.mult = 1;
+      this.ui.timePop('-4.0s', false);
+      this.ui.toast('GRAPPIN MAGIQUE !', 'gold');
+    }
     this.city.rescueTarget(s.z, this.rescueTmp);
     this.physics.beginRescue(this.rescueTmp.x, this.rescueTmp.y, this.rescueTmp.z);
-    this.timeLeft = Math.max(0.2, this.timeLeft - 4);
-    this.resetCombo(false);
-    this.mult = 1;
-    this.ui.timePop('-4.0s', false);
-    this.ui.toast('GRAPPIN MAGIQUE !', 'gold');
     this.audio.rescue();
     this.vfx.shake(0.3);
     this.audio.setGrind(false);
@@ -978,8 +1137,10 @@ export class GameEngine {
           this.ui.toast('DOUBLE LIVRAISON +500', 'pink');
         }
         base = pts0 + extra;
-        this.timeLeft += timeBonus;
-        this.ui.timePop('+' + timeBonus.toFixed(1) + 's', true);
+        if (this.mode !== 'tempete') {
+          this.timeLeft += timeBonus;
+          this.ui.timePop('+' + timeBonus.toFixed(1) + 's', true);
+        }
         if (vip) this.physicsAddTurbo(50);
         else this.physicsAddTurbo(6);
         this.delivered++;
@@ -1012,8 +1173,10 @@ export class GameEngine {
         if (!m) break;
         this.letters++;
         const pts = this.addScore(400, true);
-        this.timeLeft += 4;
-        this.ui.timePop('+4.0s', true);
+        if (this.mode !== 'tempete') {
+          this.timeLeft += 4;
+          this.ui.timePop('+4.0s', true);
+        }
         this.physicsAddTurbo(30);
         this.mult = Math.min(12, this.mult + 1);
         this.bestMult = Math.max(this.bestMult, this.mult);
@@ -1314,6 +1477,9 @@ export class GameEngine {
     h.wishStars = this.wish.stars;
     h.wishFrac = this.wish.frac;
     h.climax = this.climax;
+    h.timeAscending = this.mode === 'tempete';
+    h.timeLabel = this.mode === 'tempete' ? 'DURÉE' : this.mode === 'defi' ? 'DÉFI DU JOUR' : 'SECONDES';
+    h.grappins = this.mode === 'tempete' ? this.grappins : -1;
     this.ui.setInvuln(s.invuln > 0 && s.boostTier === 3 && this.state === 'PLAYING');
     this.ui.update(h, this.vfx.camera, this.time);
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLIMAX_TIME, DISTRICT_LENGTH, TRICK_CHAIN_WINDOW, TrickTracker, WISH_NEEDED, WishMeter, districtForChunk, pickWishEffect, shouldStartClimax } from "./gameplay";
+import { CLIMAX_TIME, DISTRICT_LENGTH, STORM_GRAPPINS, TRICK_CHAIN_WINDOW, TrickTracker, WISH_NEEDED, WishMeter, dailySeed, districtForChunk, localDateKey, pickWishEffect, shouldStartClimax } from "./gameplay";
 
 describe("jauge de voeu", () => {
   it("demarre vide et ne declenche qu au seuil", () => {
@@ -84,6 +84,28 @@ describe("climax de fin de tournee", () => {
     expect(shouldStartClimax(0, false, true)).toBe(false);
     expect(shouldStartClimax(-1, false, true)).toBe(false);
     expect(shouldStartClimax(CLIMAX_TIME, false, false)).toBe(false);
+  });
+});
+
+describe("defi du jour", () => {
+  it("formate la date locale avec des zeros", () => {
+    expect(localDateKey(new Date(2026, 11, 22, 15, 30))).toBe("2026-12-22");
+    expect(localDateKey(new Date(2027, 0, 5, 0, 5))).toBe("2027-01-05");
+  });
+
+  it("donne la meme graine toute la journee et une autre le lendemain", () => {
+    const matin = new Date(2026, 11, 22, 8, 0);
+    const soir = new Date(2026, 11, 22, 23, 59);
+    const lendemain = new Date(2026, 11, 23, 8, 0);
+    expect(dailySeed(matin)).toBe(dailySeed(soir));
+    expect(dailySeed(matin)).not.toBe(dailySeed(lendemain));
+    expect(Number.isInteger(dailySeed(matin))).toBe(true);
+    expect(dailySeed(matin)).toBeGreaterThanOrEqual(0);
+    expect(dailySeed(matin)).toBeLessThanOrEqual(0xffffffff);
+  });
+
+  it("garde trois grappins pour la Tempete", () => {
+    expect(STORM_GRAPPINS).toBe(3);
   });
 });
 

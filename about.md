@@ -4,7 +4,7 @@
 
 ## Le jeu
 
-Le Père Noël pilote un traîneau à réaction sur les toits d'une ville enneigée. En 60 secondes, il faut livrer les cadeaux dans les cheminées et les boîtes aux lettres, éteindre les conduits en feu à la boule de neige, collecter les étoiles pour exaucer des vœux, enchaîner les drifts, les sauts, les tonneaux et les grinds sur les guirlandes pour faire monter le combo. Dans les dix dernières secondes, la Dernière Tournée relance la musique et la pression. Le record local et le réglage du son sont conservés dans le navigateur.
+Le Père Noël pilote un traîneau à réaction sur les toits d'une ville enneigée. En 60 secondes, il faut livrer les cadeaux dans les cheminées et les boîtes aux lettres, éteindre les conduits en feu à la boule de neige, collecter les étoiles pour exaucer des vœux, enchaîner les drifts, les sauts, les tonneaux et les grinds sur les guirlandes pour faire monter le combo. Dans les dix dernières secondes, la Dernière Tournée relance la musique et la pression. Trois modes sont proposés : la Tournée 60 s, la Tempête sans fin avec trois grappins et le Défi du jour à graine datée. Un carnet de tournée réunit trophées et statistiques, les volumes de musique et d'effets se règlent séparément, et la sauvegarde locale v2 conserve records et top 5 par mode.
 
 Le jeu se joue au clavier et à la souris sur ordinateur, et avec des commandes tactiles à l'écran sur mobile et tablette. Une panne de WebGL affiche un message clair au lieu d'une page blanche.
 

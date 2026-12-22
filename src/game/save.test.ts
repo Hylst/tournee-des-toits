@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAVE_KEY, parseSave, readSave, writeSave } from "./save";
+import { SAVE_KEY, parseSave, readSave, writeSave, type SaveData } from "./save";
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -12,41 +12,125 @@ function memoryStorage(initial: Record<string, string> = {}) {
   };
 }
 
-describe("sauvegarde de La Tournée des Toits", () => {
+describe("sauvegarde v2 de La Tournee des Toits", () => {
   it("retombe sur les valeurs par defaut sans sauvegarde", () => {
-    expect(parseSave(null)).toEqual({ version: 1, best: 0, muted: false });
-    expect(readSave(memoryStorage())).toEqual({ version: 1, best: 0, muted: false });
+    const s = parseSave(null);
+    expect(s).toMatchObject({
+      version: 2,
+      best: 0,
+      muted: false,
+      musicVolume: 1,
+      sfxVolume: 1,
+      bestTempete: 0,
+      bestDefi: 0,
+      daily: { date: "", score: 0 },
+      top5: { tournee: [], tempete: [], defi: [] },
+      trophies: [],
+    });
+    expect(s.stats.runs).toBe(0);
+    expect(readSave(memoryStorage())).toEqual(s);
   });
 
-  it("relit un record et le son coupe", () => {
+  it("migre une sauvegarde v1 en conservant record et son", () => {
     const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ version: 1, best: 12345.9, muted: true }) });
-    expect(readSave(storage)).toEqual({ version: 1, best: 12345, muted: true });
+    const s = readSave(storage);
+    expect(s.version).toBe(2);
+    expect(s.best).toBe(12345);
+    expect(s.muted).toBe(true);
+    expect(s.top5.tournee).toEqual([]);
+  });
+
+  it("migre aussi une ancienne sauvegarde sans version", () => {
+    expect(parseSave(JSON.stringify({ best: 4321, muted: true }))).toMatchObject({ version: 2, best: 4321, muted: true });
+  });
+
+  it("relit une sauvegarde v2 complete et borne les valeurs", () => {
+    const raw = JSON.stringify({
+      version: 2,
+      best: 1000.9,
+      muted: true,
+      musicVolume: 0.4,
+      sfxVolume: 2,
+      bestTempete: 500,
+      bestDefi: 300,
+      daily: { date: "2026-12-22", score: 250 },
+      top5: { tournee: [10, 900, 500, 400, 300, 200, -5, "x"], tempete: [50], defi: [] },
+      stats: { runs: 3, delivered: 12, letters: 2, stars: 20, wishes: 1, tricks: 4, bestCombo: 9, distanceKm: 2.456, grinds: 5, rolls: 2, feverSeconds: 12.8 },
+      trophies: ["first-delivery", "first-delivery", 42, ""],
+    });
+    const s = parseSave(raw);
+    expect(s.version).toBe(2);
+    expect(s.best).toBe(1000);
+    expect(s.musicVolume).toBe(0.4);
+    expect(s.sfxVolume).toBe(1);
+    expect(s.daily).toEqual({ date: "2026-12-22", score: 250 });
+    expect(s.top5.tournee).toEqual([900, 500, 400, 300, 200]);
+    expect(s.stats.runs).toBe(3);
+    expect(s.stats.distanceKm).toBeCloseTo(2.456, 5);
+    expect(s.stats.bestCombo).toBe(9);
+    expect(s.trophies).toEqual(["first-delivery"]);
   });
 
   it("tolere une sauvegarde abimee, vide ou d un autre type", () => {
-    for (const raw of ["{broken", "null", "[]", "42", "\"texte\"", "{}"]) {
-      expect(parseSave(raw)).toEqual({ version: 1, best: 0, muted: false });
+    for (const raw of ["{broken", "null", "[]", "42", "\"texte\""]) {
+      const s = parseSave(raw);
+      expect(s.version).toBe(2);
+      expect(s.best).toBe(0);
+      expect(s.muted).toBe(false);
     }
+    expect(parseSave("{}").best).toBe(0);
   });
 
   it("refuse les records negatifs, infinis ou non numeriques", () => {
-    expect(parseSave(JSON.stringify({ best: -50 })).best).toBe(0);
-    expect(parseSave(JSON.stringify({ best: "999" })).best).toBe(0);
-    expect(parseSave(JSON.stringify({ best: 1e999 })).best).toBe(0);
-    expect(parseSave(JSON.stringify({ best: 0 })).best).toBe(0);
+    expect(parseSave(JSON.stringify({ version: 2, best: -50 })).best).toBe(0);
+    expect(parseSave(JSON.stringify({ version: 2, best: "999" })).best).toBe(0);
+    expect(parseSave(JSON.stringify({ version: 2, best: 1e999 })).best).toBe(0);
+    expect(parseSave(JSON.stringify({ version: 2, best: 0 })).best).toBe(0);
+    expect(parseSave(JSON.stringify({ version: 2, musicVolume: "x" })).musicVolume).toBe(1);
+    expect(parseSave(JSON.stringify({ version: 2, musicVolume: -1 })).musicVolume).toBe(0);
   });
 
   it("ecrit une sauvegarde propre et garde les valeurs valides", () => {
     const storage = memoryStorage();
-    const saved = writeSave({ version: 1, best: 4321.8, muted: true }, storage);
-    expect(saved).toEqual({ version: 1, best: 4321, muted: true });
-    expect(JSON.parse(storage.dump()[SAVE_KEY])).toEqual({ version: 1, best: 4321, muted: true });
+    const input: SaveData = {
+      version: 2,
+      best: 4321.8,
+      muted: true,
+      musicVolume: 0.75,
+      sfxVolume: 0.25,
+      bestTempete: 800,
+      bestDefi: 600,
+      daily: { date: "2026-12-22", score: 550 },
+      top5: { tournee: [900, 4321], tempete: [800], defi: [600] },
+      stats: { runs: 2, delivered: 4, letters: 1, stars: 8, wishes: 0, tricks: 2, bestCombo: 4, distanceKm: 1.2, grinds: 1, rolls: 0, feverSeconds: 3 },
+      trophies: ["first-delivery"],
+    };
+    const saved = writeSave(input, storage);
+    expect(saved).toMatchObject({ version: 2, best: 4321, muted: true, musicVolume: 0.75, sfxVolume: 0.25 });
+    expect(JSON.parse(storage.dump()[SAVE_KEY])).toEqual(saved);
   });
 
-  it("nettoie un record invalide a l ecriture", () => {
+  it("nettoie les valeurs invalides a l ecriture", () => {
     const storage = memoryStorage();
-    expect(writeSave({ version: 1, best: Number.NaN, muted: false }, storage)).toEqual({ version: 1, best: 0, muted: false });
-    expect(writeSave({ version: 1, best: -10, muted: true }, storage)).toEqual({ version: 1, best: 0, muted: true });
+    const base = parseSave(null);
+    const saved = writeSave(
+      {
+        ...base,
+        best: Number.NaN,
+        bestTempete: -10,
+        musicVolume: Number.NaN,
+        sfxVolume: 5,
+        top5: { tournee: [5, -1, Number.NaN], tempete: [], defi: [] },
+        daily: { date: "bad", score: 10 },
+      },
+      storage,
+    );
+    expect(saved.best).toBe(0);
+    expect(saved.bestTempete).toBe(0);
+    expect(saved.musicVolume).toBe(1);
+    expect(saved.sfxVolume).toBe(1);
+    expect(saved.top5.tournee).toEqual([5]);
+    expect(saved.daily).toEqual({ date: "", score: 0 });
   });
 
   it("ne plante pas si le stockage leve une exception", () => {
@@ -58,7 +142,8 @@ describe("sauvegarde de La Tournée des Toits", () => {
         throw new Error("stockage bloque");
       },
     };
-    expect(readSave(broken)).toEqual({ version: 1, best: 0, muted: false });
-    expect(writeSave({ version: 1, best: 10, muted: false }, broken)).toEqual({ version: 1, best: 10, muted: false });
+    expect(readSave(broken).version).toBe(2);
+    const saved = writeSave({ ...parseSave(null), best: 10 }, broken);
+    expect(saved.best).toBe(10);
   });
 });

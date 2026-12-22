@@ -179,6 +179,7 @@ export interface Garland {
 
 export type StarKind = 'star' | 'gold';
 export type District = 'marche' | 'vieille' | 'quais';
+export type GameMode = 'tournee' | 'tempete' | 'defi';
 
 export interface StarData {
   kind: StarKind;

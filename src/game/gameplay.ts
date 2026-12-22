@@ -1,7 +1,44 @@
 // ============================================================================
 //  Gameplay : logique pure des etoiles, voeux, figures, climax et quartiers
 // ============================================================================
-import type { District } from './core';
+import type { District, GameMode } from './core';
+
+export const STORM_GRAPPINS = 3;
+
+export interface ModeInfo {
+  name: string;
+  short: string;
+  description: string;
+}
+
+export const MODE_INFO: Record<GameMode, ModeInfo> = {
+  tournee: { name: 'Tournée 60 s', short: 'TOURNÉE 60 s', description: '60 secondes, étoiles, vœux et Dernière Tournée.' },
+  tempete: { name: 'Tempête sans fin', short: 'TEMPÊTE', description: 'Survivez sans fin avec trois grappins en réserve.' },
+  defi: { name: 'Défi du jour', short: 'DÉFI DU JOUR', description: 'La même ville pour tous aujourd’hui, 60 secondes.' },
+};
+
+/** Clé de date locale YYYY-MM-DD, utilisée par le Défi du jour. */
+export function localDateKey(d: Date = new Date()): string {
+  if (!(d instanceof Date) || !Number.isFinite(d.getTime())) return '1970-01-01';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/** Hash FNV-1a 32 bits d'une clé de date : graine déterministe du Défi du jour. */
+export function seedForDateKey(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function dailySeed(d: Date = new Date()): number {
+  return seedForDateKey(localDateKey(d));
+}
 
 export const DISTRICT_LENGTH = 4;
 const DISTRICTS: readonly District[] = ['marche', 'vieille', 'quais'];
