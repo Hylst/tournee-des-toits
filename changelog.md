@@ -1,5 +1,12 @@
 # Changelog de La Tournée des Toits
 
+## 2.4.1 (22/12/2026)
+
+- Consolidation : marqueur radar dédié au colis express (anneau doré pulsant), teinte de la livrée appliquée aussi à la traînée de drift au palier 0 et aux réacteurs.
+- Accessibilité : boutons de livrée sans aria-label redondant (fini label-content-name-mismatch), fond inerte sous l'écran de pause y compris le conseil de première tournée, livrée verrouillée jamais affichée comme équipée.
+- Confort : message de confirmation après « Revoir les conseils », audit axe-core permanent sur carnet, réglages, pause et bilan.
+- 75 tests Vitest et 18 E2E Playwright, build 1040 Ko (282 Ko gzip).
+
 ## 2.4.0 (22/12/2026)
 
 - Cinquième piste locale Tempête (Stable Audio 3 Medium, graine 44117, 132 BPM, boucle de 54 s normalisée -16 LUFS), piste de base du mode Tempête sans fin avec bascule Mode Féerie au combo x8.

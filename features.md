@@ -1,5 +1,15 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 2.4.1
+
+### Consolidation
+- ✅ Marqueur radar dédié au colis express avec anneau doré pulsant
+- ✅ Teinte de la livrée sur la traînée de drift au palier 0 et sur les réacteurs, en plus des lignes de vitesse
+- ✅ Boutons de livrée accessibles sans aria-label redondant, livrée verrouillée jamais marquée équipée
+- ✅ Écran de pause inerte sur le HUD et sur le conseil de première tournée, statut après « Revoir les conseils »
+- ✅ Audit axe-core permanent sur carnet, réglages, pause et bilan en plus de l'accueil, de la partie et du bilan
+- ✅ 75 tests Vitest et 18 E2E Playwright
+
 ## Version 2.4.0
 
 ### Audio et musique

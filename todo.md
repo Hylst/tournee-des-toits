@@ -1,5 +1,11 @@
 # TODO de La Tournée des Toits
 
+## Consolidation 2.4.1 (22/12/2026)
+
+- [x] Marqueur radar colis express et teinte de livrée sur traînée de drift et réacteurs.
+- [x] Accessibilité des boutons de livrée, livrée verrouillée, fond inerte sous la pause.
+- [x] Statut de réactivation des conseils, test axe permanent sur carnet, réglages, pause et bilan.
+
 ## Audio 2.4.0 (22/12/2026)
 
 - [x] Piste Tempête locale (Stable Audio 3, 54 s, -16 LUFS), piste de base du mode Tempête, provenance mise à jour.

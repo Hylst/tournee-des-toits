@@ -305,6 +305,7 @@ const TEMPLATE = /* html */ `
     <label class="check-row" for="optVibration"><input type="checkbox" id="optVibration" /><span>Vibration (Android)</span></label>
     <label class="check-row" for="optShowGhost"><input type="checkbox" id="optShowGhost" /><span>Fantôme du record</span></label>
     <button type="button" class="btn-secondary tip-replay" id="replayTipsBtn">Revoir les conseils</button>
+    <p class="panel-note" id="settingsStatus" aria-live="polite"></p>
     <p class="panel-note">Le bouton M ou COUPER LE SON coupe tout immédiatement. La manette est reconnue automatiquement.</p>
   </div>
 </div>
@@ -391,6 +392,7 @@ export class UIManager {
   private skinList!: HTMLElement;
   private qualitySelect!: HTMLSelectElement;
   private districtBanner!: HTMLElement;
+  private settingsStatus!: HTMLElement;
 
   constructor(
     private root: HTMLElement,
@@ -487,6 +489,7 @@ export class UIManager {
     this.skinList = this.el('skinList');
     this.qualitySelect = this.el('qualitySelect') as unknown as HTMLSelectElement;
     this.districtBanner = this.el('districtBanner');
+    this.settingsStatus = this.el('settingsStatus');
 
     // pools DOM
     const mk = (parent: string, cls: string, n: number, arr: HTMLElement[], html = '') => {
@@ -737,6 +740,7 @@ export class UIManager {
     this.pauseKicker.textContent = auto ? 'PAUSE AUTOMATIQUE' : 'PARTIE SUSPENDUE';
     this.pauseEl.hidden = false;
     this.hud.setAttribute('inert', '');
+    this.tutorialTip.setAttribute('inert', '');
     (this.el('pauseResume') as HTMLElement).focus();
   }
 
@@ -744,6 +748,7 @@ export class UIManager {
     if (this.pauseEl.hidden) return;
     this.pauseEl.hidden = true;
     this.hud.removeAttribute('inert');
+    this.tutorialTip.removeAttribute('inert');
     const active = document.activeElement as HTMLElement | null;
     if (active && this.pauseEl.contains(active)) active.blur();
   }
@@ -765,6 +770,10 @@ export class UIManager {
     }
     this.pauseContracts.append(title, ul);
     this.pauseContracts.hidden = false;
+  }
+
+  setSettingsStatus(text: string) {
+    this.settingsStatus.textContent = text;
   }
 
   showDistrict(text: string) {
@@ -847,15 +856,16 @@ export class UIManager {
     }
     this.skinList.replaceChildren();
     const trophies = save.trophies.length;
+    const effectiveSkin = skinUnlocked(save.skin, trophies) ? save.skin : 'classic';
     for (const skin of SKINS) {
       const unlocked = skinUnlocked(skin.id, trophies);
+      const active = unlocked && effectiveSkin === skin.id;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `skin-btn${save.skin === skin.id ? ' active' : ''}`;
+      btn.className = `skin-btn${active ? ' active' : ''}`;
       btn.dataset.skin = skin.id;
       btn.disabled = !unlocked;
-      btn.setAttribute('aria-pressed', save.skin === skin.id ? 'true' : 'false');
-      btn.setAttribute('aria-label', `${skin.name}${unlocked ? '' : ` (verrouillée, ${skin.unlockTrophies} trophées)`}`);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       const sw = document.createElement('span');
       sw.className = 'skin-swatch';
       sw.style.background = `#${skin.hull.toString(16).padStart(6, '0')}`;
@@ -865,7 +875,7 @@ export class UIManager {
       nm.textContent = skin.name;
       const st = document.createElement('span');
       st.className = 'skin-state';
-      st.textContent = unlocked ? (save.skin === skin.id ? 'Équipée' : 'Choisir') : `${skin.unlockTrophies} trophées`;
+      st.textContent = unlocked ? (active ? 'Équipée' : 'Choisir') : `Verrouillée, ${skin.unlockTrophies} trophées`;
       btn.append(sw, nm, st);
       this.skinList.append(btn);
     }
@@ -1270,6 +1280,14 @@ export class UIManager {
         c.closePath();
       } else c.arc(cx + px, cy(py, cx), b.type === 'giant' ? 8 : 6, 0, Math.PI * 2);
       c.fill();
+      if (b.express) {
+        c.globalAlpha = 1;
+        c.strokeStyle = '#ffd34d';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.arc(cx + px, cy(py, cx), 11 + Math.sin(t * 9) * 2, 0, Math.PI * 2);
+        c.stroke();
+      }
     }
     c.globalAlpha = 1;
     c.restore();

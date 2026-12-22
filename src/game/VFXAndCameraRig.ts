@@ -484,10 +484,10 @@ export class VFXAndCameraRig {
     this.norm.emit(x, y + 0.04, z, vx * -0.05 + r.range(-0.4, 0.4), 0.2, vz * -0.05 + r.range(-0.4, 0.4), r.range(0.9, 1.4), 0.35, 0.95, 0xf2f8ff, 0xa8c0e8, 0, 0.8, 0, 0.35);
   }
 
-  driftRibbon(x: number, y: number, z: number, vx: number, vz: number, tier: number) {
+  driftRibbon(x: number, y: number, z: number, vx: number, vz: number, tier: number, baseTint = 0xffffff) {
     const r = this.rng;
     const cols = [
-      [0xffffff, 0xaaccff],
+      [baseTint, 0xaaccff],
       [0x4aa8ff, 0x1030ff],
       [0xffa020, 0xff3a00],
       [0xc46bff, 0x6a00ff],
@@ -513,9 +513,11 @@ export class VFXAndCameraRig {
     this.norm.emit(x, y + 0.1, z, vx * -0.12 + r.range(-2.5, 2.5), r.range(1, 3.2), vz * -0.12 + r.range(-2.5, 2.5), r.range(0.35, 0.7), 0.5, 1.4, 0xdce9ff, 0x90a8d0, 6, 1.5, 0, 0.55);
   }
 
-  exhaust(x: number, y: number, z: number, vx: number, vy: number, vz: number, boost: number) {
+  exhaust(x: number, y: number, z: number, vx: number, vy: number, vz: number, boost: number, tint = 0x66f8ff) {
     const r = this.rng;
-    this.add.emit(x, y, z, vx + r.range(-0.6, 0.6), vy + r.range(-0.6, 0.6), vz + r.range(-0.6, 0.6), 0.28 + boost * 0.2, 0.55 + boost * 0.4, 0.05, boost > 0.2 ? 0xffffff : 0x66f8ff, 0x0070ff, 0, 1.5, 0, 0.9);
+    const col0 = boost > 0.2 ? 0xffffff : tint;
+    const col1 = boost > 0.2 ? 0x0070ff : 0x102040;
+    this.add.emit(x, y, z, vx + r.range(-0.6, 0.6), vy + r.range(-0.6, 0.6), vz + r.range(-0.6, 0.6), 0.28 + boost * 0.2, 0.55 + boost * 0.4, 0.05, col0, col1, 0, 1.5, 0, 0.9);
   }
 
   smoke(x: number, y: number, z: number, dark: boolean, scale = 1) {

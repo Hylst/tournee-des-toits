@@ -363,6 +363,7 @@ export class GameEngine {
   private replayTips() {
     this.save = writeSave({ ...this.save, tutorialSeen: false });
     this.ui.applySettings(this.save);
+    this.ui.setSettingsStatus('Conseils réactivés pour la prochaine tournée.');
   }
 
   private dismissTutorial() {
@@ -1842,7 +1843,7 @@ export class GameEngine {
           const tier = s.driftTier;
           for (const p of [L, R]) {
             vfx.spark(p.x, p.y, p.z, tier, s.vx, s.vz);
-            vfx.driftRibbon(p.x, p.y, p.z, s.vx, s.vz, tier);
+            vfx.driftRibbon(p.x, p.y, p.z, s.vx, s.vz, tier, this.currentSkin.trail);
             if (tier >= 3) vfx.spark(p.x, p.y, p.z, 3, s.vx, s.vz);
           }
           if (r() < 0.6) vfx.snowSpray(L.x, L.y, L.z, s.vx, s.vz);
@@ -1864,7 +1865,7 @@ export class GameEngine {
         if (r() < 0.55 + boostFrac * 0.45) {
           const N = this.tmpV;
           this.model.nozzleWorld(side, N);
-          vfx.exhaust(N.x, N.y, N.z, s.vx * 0.55 + sinH * 7, 0, s.vz * 0.55 + cosH * 7, boostFrac);
+          vfx.exhaust(N.x, N.y, N.z, s.vx * 0.55 + sinH * 7, 0, s.vz * 0.55 + cosH * 7, boostFrac, this.currentSkin.trail);
         }
       }
     }

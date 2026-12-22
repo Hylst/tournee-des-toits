@@ -46,3 +46,31 @@ test("axe-core : accueil et partie sur mobile 390 x 844", async ({ browser }) =>
   await expectAxeClean(mobile, "partie 390 x 844");
   await context.close();
 });
+
+test("axe-core : carnet, reglages, pause et bilan sur bureau", async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("./?debug");
+  await page.getByRole("button", { name: "CARNET DE TOURNÉE" }).click();
+  await expectAxeClean(page, "carnet 1280 x 800");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "RÉGLAGES" }).click();
+  await page.getByRole("button", { name: "Revoir les conseils" }).click();
+  await expect(page.locator("#settingsStatus")).toContainText("Conseils réactivés");
+  await expectAxeClean(page, "réglages 1280 x 800");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  await page.keyboard.press("KeyP");
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __tournee: { debug: { state: string } } }).__tournee.debug.state)).toBe("PAUSED");
+  await expectAxeClean(page, "pause 1280 x 800");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await waitForPlaying(page);
+  await page.evaluate(() => {
+    const api = (window as unknown as { __tournee: { debug: { addScore: (n: number) => void; endRun: () => void } } }).__tournee;
+    api.debug.addScore(1200);
+    api.debug.endRun();
+  });
+  await expect(page.locator("#results")).toBeVisible({ timeout: 10_000 });
+  await expectAxeClean(page, "bilan avec contrats 1280 x 800");
+});
