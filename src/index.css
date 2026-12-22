@@ -1273,9 +1273,14 @@ body,
     margin-top: 10px;
   }
   .mode-btn {
-    font-size: 10px;
-    padding: 4px 7px;
+    font-size: 9px;
+    letter-spacing: 0.02em;
+    padding: 3px 4px;
     min-height: 44px;
+  }
+  .modes {
+    gap: 5px;
+    margin: 6px 0 2px;
   }
   .mode-desc {
     font-size: 10px;
@@ -1287,6 +1292,19 @@ body,
   }
   .t-tools {
     margin-top: 8px;
+  }
+  .t-best {
+    margin-top: 6px;
+  }
+  .t-sub {
+    margin-top: 8px;
+  }
+  .t-main {
+    margin-top: 6px;
+  }
+  .t-touch-hint {
+    margin-top: 8px;
+    font-size: 12px;
   }
   .grappins {
     font-size: 11px;
