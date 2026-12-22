@@ -1,5 +1,13 @@
 # TODO de La Tournée des Toits
 
+## Graphismes 1.3.0 (22/12/2026)
+
+- [x] Aurores boréales, étoiles filantes, lune et palette ambre/violette en Féerie.
+- [x] Trois quartiers déterministes : Marché de Noël, Vieille ville, Quais gelés.
+- [x] Décors : chalets, beffroi à horloge, patinoire, lampadaires et liserés colorés.
+- [x] VFX : rafales de neige, traces, traînées de drift, feux d'artifice ; lanterne et rennes spectraux.
+- [x] Image Open Graph et capture plateforme régénérées, tests à jour.
+
 ## Gameplay 1.2.0 (22/12/2026)
 
 - [x] Étoiles de Noël et jauge de vœu, effets contextuels : souffle polaire, sablier +3 s, pluie de cadeaux.

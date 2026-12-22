@@ -1,6 +1,16 @@
 // ============================================================================
-//  Gameplay : logique pure des etoiles, voeux, figures et climax de fin
+//  Gameplay : logique pure des etoiles, voeux, figures, climax et quartiers
 // ============================================================================
+import type { District } from './core';
+
+export const DISTRICT_LENGTH = 4;
+const DISTRICTS: readonly District[] = ['marche', 'vieille', 'quais'];
+
+/** Alterne les quartiers tous les quatre troncons, de facon deterministe. */
+export function districtForChunk(k: number): District {
+  const idx = Number.isFinite(k) ? Math.floor(Math.max(0, k) / DISTRICT_LENGTH) : 0;
+  return DISTRICTS[idx % DISTRICTS.length];
+}
 
 export const WISH_NEEDED = 10;
 export const TRICK_CHAIN_WINDOW = 3.5;

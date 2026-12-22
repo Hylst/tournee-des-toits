@@ -19,6 +19,11 @@ export class SleighModel {
   private rings: THREE.Mesh[] = [];
   private ringMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
   private aura: THREE.Mesh;
+  private reindeer = new THREE.Group();
+  private reindeerMat: THREE.MeshBasicMaterial;
+  private harnessMat: THREE.LineBasicMaterial;
+  private lanternGlow: THREE.Mesh;
+  private feverVis = 0;
   private shadow: THREE.Mesh;
   private shadowMat: THREE.MeshBasicMaterial;
   readonly light: THREE.PointLight;
@@ -71,6 +76,18 @@ export class SleighModel {
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff6d0 }));
     nose.position.set(0, 0.85, -2.2);
     this.tilt.add(nose);
+
+    // lanterne chaleureuse a l'avant
+    const lanternMat = new THREE.MeshStandardMaterial({ color: 0x2a1c10, metalness: 0.6, roughness: 0.4 });
+    const lanternGlass = new THREE.MeshBasicMaterial({ color: 0xffd27a, toneMapped: false });
+    const lanternPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 6), lanternMat);
+    lanternPost.position.set(0.62, 1.05, -1.55);
+    lanternPost.rotation.x = 0.35;
+    const lanternBox = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.22), lanternGlass);
+    lanternBox.position.set(0.62, 1.38, -1.7);
+    this.lanternGlow = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.lanternGlow.position.copy(lanternBox.position);
+    this.tilt.add(lanternPost, lanternBox, this.lanternGlow);
 
     // ---------------- patins chromés recourbés
     for (const sx of [-1, 1]) {
@@ -209,6 +226,46 @@ export class SleighModel {
     this.light.position.set(0, 1.5, 0.5);
     this.tilt.add(this.light);
 
+    // rennes spectraux du Mode Feerie (visibles seulement en Feerie)
+    this.reindeerMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const deerGeo = new THREE.SphereGeometry(1, 10, 8);
+    const mkDeer = (sx: number, sz: number) => {
+      const d = new THREE.Group();
+      const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number, ax: number, ay: number, az: number, rx = 0, rz = 0) => {
+        const m = new THREE.Mesh(geo, this.reindeerMat);
+        m.position.set(x, y, z);
+        m.scale.set(ax, ay, az);
+        m.rotation.x = rx;
+        m.rotation.z = rz;
+        d.add(m);
+        return m;
+      };
+      add(deerGeo, 0, 1.25, 0, 0.52, 0.48, 1.0);
+      add(new THREE.CylinderGeometry(0.17, 0.24, 0.95, 6), 0, 1.72, -0.78, 1, 1, 1, -0.55);
+      add(deerGeo, 0, 2.22, -1.08, 0.27, 0.3, 0.42);
+      for (const lx of [-0.27, 0.27]) {
+        for (const lz of [-0.55, 0.55]) add(new THREE.CylinderGeometry(0.06, 0.05, 0.95, 5), lx, 0.5, lz, 1, 1, 1);
+        add(new THREE.CylinderGeometry(0.035, 0.05, 0.6, 5), lx * 0.55, 2.58, -1.02, 1, 1, 1, 0.25, lx > 0 ? -0.55 : 0.55);
+        add(new THREE.CylinderGeometry(0.025, 0.035, 0.34, 4), lx * 0.9, 2.72, -1.12, 1, 1, 1, 0.1, lx > 0 ? -1.05 : 1.05);
+      }
+      add(deerGeo, 0, 1.55, 1.02, 0.16, 0.16, 0.22);
+      d.position.set(sx, 0, sz);
+      return d;
+    };
+    this.reindeer.add(mkDeer(-0.72, -4.5), mkDeer(0.72, -4.5), mkDeer(0, -6.2));
+    const harnessGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 1.15, -2.1),
+      new THREE.Vector3(-0.72, 1.55, -4.1),
+      new THREE.Vector3(0, 1.9, -5.9),
+      new THREE.Vector3(0.72, 1.55, -4.1),
+      new THREE.Vector3(0, 1.15, -2.1),
+    ]);
+    this.harnessMat = new THREE.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const harness = new THREE.Line(harnessGeo, this.harnessMat);
+    this.reindeer.add(harness);
+    this.reindeer.visible = false;
+    this.root.add(this.reindeer);
+
     this.tilt.position.y = 0.19;
     this.root.add(this.tilt);
     this.group.add(this.root);
@@ -230,7 +287,7 @@ export class SleighModel {
   }
 
   /** interpolation de rendu + animations (réacteurs, Père Noël, tonneau, inclinaisons) */
-  update(dt: number, t: number, alpha: number, s: SleighState, throttle: boolean, steer: number, boostFrac: number) {
+  update(dt: number, t: number, alpha: number, s: SleighState, throttle: boolean, steer: number, boostFrac: number, fever = 0) {
     const x = lerp(s.px, s.x, alpha);
     const y = lerp(s.py, s.y, alpha);
     const z = lerp(s.pz, s.z, alpha);
@@ -291,6 +348,18 @@ export class SleighModel {
     this.lightCol.setHex(TIER_COLORS[tier]);
     this.light.color.lerp(this.lightCol, 1 - Math.exp(-12 * dt));
     this.light.intensity = 14 + 10 * boostFrac;
+
+    // rennes spectraux et lanterne
+    this.feverVis = damp(this.feverVis, clamp(fever, 0, 1), 4, dt);
+    const showDeer = this.feverVis > 0.04;
+    this.reindeer.visible = showDeer;
+    if (showDeer) {
+      this.reindeerMat.opacity = this.feverVis * 0.78;
+      this.harnessMat.opacity = this.feverVis * 0.5;
+      this.reindeer.position.y = Math.sin(t * 3.2) * 0.12;
+      this.reindeer.position.z = Math.sin(t * 2.3) * 0.16;
+    }
+    this.lanternGlow.scale.setScalar(0.95 + 0.12 * Math.sin(t * 6.5));
 
     // ombre
     const hh = y - s.groundY;

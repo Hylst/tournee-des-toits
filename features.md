@@ -1,5 +1,16 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 1.3.0
+
+### Féerie hivernale chaleureuse
+- ✅ Aurores boréales animées, étoiles filantes, lune et halo réchauffés ; palette ambre et violette en Mode Féerie et Dernière Tournée
+- ✅ Trois quartiers déterministes tous les quatre tronçons : Marché de Noël, Vieille ville et Quais gelés, avec façades, liserés et décors dédiés
+- ✅ Marché de Noël avec chalets et guirlandes, beffroi à horloge lumineuse, patinoire et lampadaires
+- ✅ Rafales de neige, traces du traîneau, traînées de drift colorées, feux d'artifice de livraison, de lettre et de vœu
+- ✅ Traîneau enrichi : lanterne chaude et rennes spectraux dorés en Mode Féerie
+- ✅ Image Open Graph et capture plateforme régénérées
+- ✅ 36 tests Vitest et 9 E2E Playwright
+
 ## Version 1.2.0
 
 ### Gameplay enrichi

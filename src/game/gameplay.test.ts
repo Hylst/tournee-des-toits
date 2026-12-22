@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLIMAX_TIME, TRICK_CHAIN_WINDOW, TrickTracker, WISH_NEEDED, WishMeter, pickWishEffect, shouldStartClimax } from "./gameplay";
+import { CLIMAX_TIME, DISTRICT_LENGTH, TRICK_CHAIN_WINDOW, TrickTracker, WISH_NEEDED, WishMeter, districtForChunk, pickWishEffect, shouldStartClimax } from "./gameplay";
 
 describe("jauge de voeu", () => {
   it("demarre vide et ne declenche qu au seuil", () => {
@@ -84,5 +84,25 @@ describe("climax de fin de tournee", () => {
     expect(shouldStartClimax(0, false, true)).toBe(false);
     expect(shouldStartClimax(-1, false, true)).toBe(false);
     expect(shouldStartClimax(CLIMAX_TIME, false, false)).toBe(false);
+  });
+});
+
+describe("quartiers thematiques", () => {
+  it("alterne marche, vieille ville et quais tous les quatre troncons", () => {
+    expect(DISTRICT_LENGTH).toBe(4);
+    expect(districtForChunk(0)).toBe("marche");
+    expect(districtForChunk(3)).toBe("marche");
+    expect(districtForChunk(4)).toBe("vieille");
+    expect(districtForChunk(7)).toBe("vieille");
+    expect(districtForChunk(8)).toBe("quais");
+    expect(districtForChunk(11)).toBe("quais");
+    expect(districtForChunk(12)).toBe("marche");
+    expect(districtForChunk(13)).toBe("marche");
+  });
+
+  it("tolere les index negatifs ou non entiers", () => {
+    expect(districtForChunk(-3)).toBe("marche");
+    expect(districtForChunk(4.9)).toBe("vieille");
+    expect(districtForChunk(Number.NaN)).toBe("marche");
   });
 });

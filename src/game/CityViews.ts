@@ -2,7 +2,7 @@
 //  CityViews : toutes les vues 3D procédurales de la ville (aucun asset externe)
 // ============================================================================
 import * as THREE from 'three';
-import { GROUND_Y, Rng, slabTopY, type ChimneyData, type ChimneyType, type Garland, type MailboxData, type ObstacleKind, type Slab, type StarData, type StarKind } from './core';
+import { GROUND_Y, Rng, slabTopY, type ChimneyData, type ChimneyType, type District, type Garland, type MailboxData, type ObstacleKind, type Slab, type StarData, type StarKind } from './core';
 
 export const FOG_HEX = 0x10224a;
 export const FOG_DENSITY = 0.0032;
@@ -25,6 +25,11 @@ const FACADE_FRAG = /* glsl */ `
 uniform vec3 uFog;
 uniform float uFogD;
 uniform float uTime;
+uniform vec3 uWallA;
+uniform vec3 uWallB;
+uniform vec3 uWinA;
+uniform vec3 uWinB;
+uniform float uLit;
 varying vec3 vW;
 varying vec3 vN;
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -41,15 +46,15 @@ void main(){
     float salt = floor(vW.x * 0.071) + floor(vW.z * 0.053) * 3.0;
     float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.22, f.y) * step(f.y, 0.78);
     float r = h21(id + salt * 13.1 + sign(n.x + n.z) * 7.0);
-    float lit = step(0.40, r);
+    float lit = step(uLit, r);
     float tintR = h21(vec2(salt, 3.3));
-    vec3 wallBase = mix(vec3(0.07, 0.09, 0.17), vec3(0.13, 0.09, 0.16), tintR);
+    vec3 wallBase = mix(uWallA, uWallB, tintR);
     float shade = 0.6 + 0.5 * max(dot(n, normalize(vec3(-0.4, 0.3, 0.6))), 0.0);
     vec3 wall = wallBase * shade;
-    float tw = 0.9 + 0.1 * sin(uTime * 1.5 + r * 60.0);
-    vec3 winCol = mix(vec3(1.0, 0.81, 0.40), vec3(1.0, 0.62, 0.32), h21(id + 4.7)) * (0.75 + 0.5 * r) * tw;
+    float tw = 0.88 + 0.12 * sin(uTime * 1.5 + r * 60.0);
+    vec3 winCol = mix(uWinA, uWinB, h21(id + 4.7)) * (0.75 + 0.5 * r) * tw;
     col = mix(wall, mix(wallBase * 0.5, winCol, lit), win);
-    col += vec3(0.8, 0.5, 0.2) * 0.07 * smoothstep(-30.0, -56.0, vW.y);
+    col += vec3(0.8, 0.5, 0.2) * 0.09 * smoothstep(-30.0, -56.0, vW.y);
   }
   float d = length(vW - cameraPosition);
   float fogF = 1.0 - exp(-uFogD * uFogD * d * d);
@@ -87,6 +92,7 @@ void main(){
 // ---------------------------------------------------------------- Assets partagés
 export class CityAssets {
   readonly facadeMat: THREE.ShaderMaterial;
+  readonly facadeMats: Record<District, THREE.ShaderMaterial>;
   readonly garlandMat: THREE.ShaderMaterial;
   readonly snowMat = new THREE.MeshStandardMaterial({ color: 0xd6e6ff, roughness: 0.85, metalness: 0.0, emissive: 0x0a1a38, emissiveIntensity: 0.6 });
   readonly iceMat = new THREE.MeshPhysicalMaterial({
@@ -141,11 +147,27 @@ export class CityAssets {
   readonly beamTex: THREE.CanvasTexture;
 
   constructor() {
-    this.facadeMat = new THREE.ShaderMaterial({
-      vertexShader: FACADE_VERT,
-      fragmentShader: FACADE_FRAG,
-      uniforms: { uFog: { value: hexVec(FOG_HEX) }, uFogD: { value: FOG_DENSITY }, uTime: { value: 0 } },
-    });
+    const mkFacade = (wallA: number[], wallB: number[], winA: number[], winB: number[], lit: number) =>
+      new THREE.ShaderMaterial({
+        vertexShader: FACADE_VERT,
+        fragmentShader: FACADE_FRAG,
+        uniforms: {
+          uFog: { value: hexVec(FOG_HEX) },
+          uFogD: { value: FOG_DENSITY },
+          uTime: { value: 0 },
+          uWallA: { value: new THREE.Vector3(wallA[0], wallA[1], wallA[2]) },
+          uWallB: { value: new THREE.Vector3(wallB[0], wallB[1], wallB[2]) },
+          uWinA: { value: new THREE.Vector3(winA[0], winA[1], winA[2]) },
+          uWinB: { value: new THREE.Vector3(winB[0], winB[1], winB[2]) },
+          uLit: { value: lit },
+        },
+      });
+    this.facadeMats = {
+      marche: mkFacade([0.2, 0.09, 0.06], [0.34, 0.16, 0.08], [1.0, 0.78, 0.38], [1.0, 0.55, 0.25], 0.52),
+      vieille: mkFacade([0.09, 0.1, 0.15], [0.16, 0.15, 0.2], [1.0, 0.72, 0.35], [1.0, 0.45, 0.3], 0.44),
+      quais: mkFacade([0.05, 0.1, 0.17], [0.09, 0.16, 0.23], [1.0, 0.86, 0.55], [0.62, 0.84, 1.0], 0.34),
+    };
+    this.facadeMat = this.facadeMats.marche;
     this.garlandMat = new THREE.ShaderMaterial({
       vertexShader: GARLAND_VERT,
       fragmentShader: GARLAND_FRAG,
@@ -192,7 +214,7 @@ export class CityAssets {
   }
 
   update(time: number, fever: number, viewH: number, fovDeg: number) {
-    this.facadeMat.uniforms.uTime.value = time;
+    for (const mat of Object.values(this.facadeMats)) mat.uniforms.uTime.value = time;
     this.garlandMat.uniforms.uTime.value = time;
     this.garlandMat.uniforms.uFever.value = fever;
     this.garlandMat.uniforms.uScale.value = (viewH * 0.5) / Math.tan((fovDeg * Math.PI) / 360);
@@ -209,11 +231,14 @@ export class SlabView {
   private ramp: THREE.Mesh;
   private rampEdges: THREE.LineSegments;
   private rim: THREE.Mesh[] = [];
+  private rimMats: THREE.MeshBasicMaterial[] = [];
+  private a: CityAssets;
 
   constructor(a: CityAssets) {
+    this.a = a;
     this.geo = new THREE.BoxGeometry(1, 1, 1, 1, 1, 12);
     this.base = ((this.geo.attributes.position as THREE.BufferAttribute).array as Float32Array).slice();
-    this.mesh = new THREE.Mesh(this.geo, [a.facadeMat, a.facadeMat, a.snowMat, a.facadeMat, a.facadeMat, a.facadeMat]);
+    this.mesh = new THREE.Mesh(this.geo, [a.facadeMats.marche, a.facadeMats.marche, a.snowMat, a.facadeMats.marche, a.facadeMats.marche, a.facadeMats.marche]);
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
     for (let i = 0; i < 2; i++) {
@@ -224,7 +249,9 @@ export class SlabView {
     }
     // liserés néon de bord de toit (avant / arrière)
     for (let i = 0; i < 2; i++) {
-      const r = new THREE.Mesh(a.unitBox, new THREE.MeshBasicMaterial({ color: i === 0 ? 0x00f0ff : 0xff3a5c }));
+      const mat = new THREE.MeshBasicMaterial({ color: i === 0 ? 0xffc46b : 0xff5a4a });
+      this.rimMats.push(mat);
+      const r = new THREE.Mesh(a.unitBox, mat);
       r.frustumCulled = false;
       this.rim.push(r);
       this.group.add(r);
@@ -236,7 +263,12 @@ export class SlabView {
     this.group.add(this.ramp, this.rampEdges);
   }
 
-  configure(s: Slab) {
+  configure(s: Slab, district: District = 'marche') {
+    const fm = this.a.facadeMats[district];
+    this.mesh.material = [fm, fm, this.a.snowMat, fm, fm, fm];
+    const rimCols: Record<District, [number, number]> = { marche: [0xffc46b, 0xff5a4a], vieille: [0xffb060, 0x9a7bff], quais: [0x8fe8ff, 0xffd08a] };
+    this.rimMats[0].color.setHex(rimCols[district][0]);
+    this.rimMats[1].color.setHex(rimCols[district][1]);
     const pos = this.geo.attributes.position as THREE.BufferAttribute;
     const arr = pos.array as Float32Array;
     const bottom = GROUND_Y - 2;
@@ -590,14 +622,152 @@ export class GarlandView {
 // ---------------------------------------------------------------- Immeubles de décor (pool)
 export class SideBuilding {
   readonly mesh: THREE.Mesh;
-  constructor(a: CityAssets) {
-    this.mesh = new THREE.Mesh(a.unitBox, a.facadeMat);
+  constructor(private a: CityAssets) {
+    this.mesh = new THREE.Mesh(a.unitBox, a.facadeMats.marche);
     this.mesh.frustumCulled = false;
   }
-  configure(x: number, topY: number, z: number, w: number, d: number) {
+  configure(x: number, topY: number, z: number, w: number, d: number, district: District = 'marche') {
     const h = topY - (GROUND_Y - 2);
+    this.mesh.material = this.a.facadeMats[district];
     this.mesh.position.set(x, GROUND_Y - 2 + h / 2, z);
     this.mesh.scale.set(w, h, d);
+  }
+}
+
+// ---------------------------------------------------------------- Decors de quartier (marche, beffroi, patinoire)
+export class DistrictDecor {
+  readonly group = new THREE.Group();
+  private variants: Record<District, THREE.Group>;
+
+  constructor(a: CityAssets) {
+    const warm = new THREE.MeshBasicMaterial({ color: 0xffc46b, toneMapped: false });
+    const bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a0, toneMapped: false });
+    const mk = () => {
+      const g = new THREE.Group();
+      g.visible = false;
+      this.group.add(g);
+      return g;
+    };
+    const marche = mk();
+    const vieille = mk();
+    const quais = mk();
+    this.variants = { marche, vieille, quais };
+
+    // --- Marche de Noel : chalets, etals et guirlandes de lumieres
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5a2e1c, roughness: 0.8, emissive: 0x2a1206, emissiveIntensity: 0.45 });
+    const awningA = new THREE.MeshStandardMaterial({ color: 0xb52a2a, roughness: 0.6, emissive: 0x3a0808, emissiveIntensity: 0.45 });
+    const awningB = new THREE.MeshStandardMaterial({ color: 0x1f6b3a, roughness: 0.6, emissive: 0x082a12, emissiveIntensity: 0.45 });
+    for (let i = 0; i < 4; i++) {
+      const x = -45 + i * 30;
+      const z = (i % 2 === 0 ? 1 : -1) * 15;
+      const stall = new THREE.Group();
+      const counter = new THREE.Mesh(a.unitBox, wood);
+      counter.scale.set(7.5, 2.6, 4.2);
+      counter.position.y = 1.3;
+      const roof = new THREE.Mesh(a.unitBox, i % 2 === 0 ? awningA : awningB);
+      roof.scale.set(8.4, 0.5, 5.2);
+      roof.position.y = 3.1;
+      const snow = new THREE.Mesh(a.unitBox, a.snowMat);
+      snow.scale.set(8.5, 0.28, 5.3);
+      snow.position.y = 3.45;
+      const glow = new THREE.Mesh(a.unitBox, warm);
+      glow.scale.set(6.6, 0.24, 0.3);
+      glow.position.set(0, 2.3, 2.18);
+      const goods = new THREE.Mesh(a.unitBox, i % 2 === 0 ? a.mats.ribbon : a.mats.red);
+      goods.scale.set(2.2, 0.5, 1.2);
+      goods.position.set((i - 1.5) * 1.2, 2.9, 0);
+      stall.add(counter, roof, snow, glow, goods);
+      stall.position.set(x, 0, z);
+      marche.add(stall);
+      for (let b = 0; b < 3; b++) {
+        const lb = new THREE.Mesh(a.sphere, bulb);
+        lb.scale.setScalar(0.34);
+        lb.position.set(x - 2.5 + b * 2.5, 4.05, z + 2.4);
+        marche.add(lb);
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      const lb = new THREE.Mesh(a.sphere, bulb);
+      lb.scale.setScalar(0.32);
+      lb.position.set(-64 + i * 16, 9.2 + Math.sin(i * 1.3) * 0.8, 11.5);
+      marche.add(lb);
+    }
+
+    // --- Vieille ville : beffroi et horloge lumineuse
+    const stone = new THREE.MeshStandardMaterial({ color: 0x565b72, roughness: 0.85, emissive: 0x10121e, emissiveIntensity: 0.5 });
+    const slate = new THREE.MeshStandardMaterial({ color: 0x24283a, roughness: 0.7, emissive: 0x080a14 });
+    const tower = new THREE.Group();
+    const base = new THREE.Mesh(a.unitBox, stone);
+    base.scale.set(10, 62, 10);
+    base.position.y = 31;
+    const roof = new THREE.Mesh(a.cone, slate);
+    roof.scale.set(8.4, 13, 8.4);
+    roof.position.y = 68.5;
+    const clockMat = new THREE.MeshBasicMaterial({ color: 0xffd98a, toneMapped: false });
+    const clock = new THREE.Mesh(a.unitBox, clockMat);
+    clock.scale.set(3.2, 3.2, 0.3);
+    clock.position.set(0, 54, 5.1);
+    const clock2 = new THREE.Mesh(a.unitBox, clockMat);
+    clock2.scale.set(0.3, 3.2, 3.2);
+    clock2.position.set(5.1, 54, 0);
+    tower.add(base, roof, clock, clock2);
+    for (let i = 0; i < 3; i++) {
+      const w = new THREE.Mesh(a.unitBox, warm);
+      w.scale.set(1.6, 3.2, 0.2);
+      w.position.set(0, 20 + i * 12, 5.1);
+      tower.add(w);
+    }
+    tower.position.set(-56, 0, 24);
+    vieille.add(tower);
+
+    // --- Quais geles : patinoire et lampadaires
+    const rinkMat = new THREE.MeshPhysicalMaterial({
+      color: 0x9fe6ff,
+      emissive: 0x2a88bb,
+      emissiveIntensity: 0.55,
+      roughness: 0.08,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const rink = new THREE.Mesh(a.circleUp, rinkMat);
+    rink.scale.set(17, 1, 10);
+    rink.position.set(0, 0.08, 26);
+    quais.add(rink);
+    const boardMat = new THREE.MeshStandardMaterial({ color: 0xf2f6ff, roughness: 0.5, emissive: 0x334466, emissiveIntensity: 0.35 });
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const b = new THREE.Mesh(a.unitBox, boardMat);
+      b.scale.set(3.2, 0.7, 0.35);
+      b.position.set(Math.cos(ang) * 14.5, 0.35, 26 + Math.sin(ang) * 8.2);
+      b.rotation.y = -ang + Math.PI / 2;
+      quais.add(b);
+    }
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const lx = Math.cos(ang) * 18.5;
+      const lz = 26 + Math.sin(ang) * 11;
+      const post = new THREE.Mesh(a.cyl, a.poleMat);
+      post.scale.set(0.12, 4.2, 0.12);
+      post.position.set(lx, 2.1, lz);
+      const lp = new THREE.Mesh(a.sphere, warm);
+      lp.scale.setScalar(0.5);
+      lp.position.set(lx, 4.3, lz);
+      quais.add(post, lp);
+    }
+  }
+
+  configure(district: District, latticeZ: number, k: number) {
+    this.group.position.set(0, GROUND_Y, latticeZ);
+    for (const key of Object.keys(this.variants) as District[]) {
+      const g = this.variants[key];
+      g.visible = key === district;
+      if (!g.visible) continue;
+      const side = k % 2 === 0 ? -1 : 1;
+      if (district === 'marche') g.position.x = side * 6;
+      else if (district === 'vieille') g.position.x = side * 4;
+      else g.position.x = side * 8;
+    }
   }
 }
 
@@ -692,10 +862,15 @@ export class StreetLife {
     this.treeLights.instanceMatrix.needsUpdate = true;
   }
 
-  assign(slot: number, latticeZ: number) {
+  assign(slot: number, latticeZ: number, district: District = 'marche') {
     const r = this.rng;
     this.active[slot] = true;
     this.lat[slot] = latticeZ;
+    const treePalettes: Record<District, number[]> = {
+      marche: [0xffd23a, 0xff3a5c, 0x3dff7a, 0xffe9a8, 0xffb020],
+      vieille: [0xffd23a, 0xff8a3a, 0xc46bff, 0xffe9a8, 0x8f7bff],
+      quais: [0x8fe8ff, 0xffffff, 0xffd23a, 0x70b8ff, 0xffe9a8],
+    };
     const lanes = [-8, -4, 4, 8, -6, 6];
     const carColors = [0xd33a3a, 0x3a6fd3, 0xe0b030, 0xf0f0f0, 0x30b070, 0x8a4ad0];
     for (let j = 0; j < CARS; j++) {
@@ -727,7 +902,7 @@ export class StreetLife {
       this.dummy.scale.set(R, H, R);
       this.dummy.updateMatrix();
       this.trees.setMatrixAt(slot * TREES + t, this.dummy.matrix);
-      const pal = [0x00f0ff, 0xff3a5c, 0xffd23a, 0xff5cf0, 0xffffff];
+      const pal = treePalettes[district];
       for (let k = 0; k < TREE_LIGHTS; k++) {
         const f = (k + 0.5) / TREE_LIGHTS;
         const y = f * H * 0.88;

@@ -94,6 +94,14 @@ Le build final tient dans un seul fichier `dist/index.html` d'environ 943 Ko (25
 - **Repli** : si un MP3 manque ou ne se décode pas, une musique synthwave synthétisée en Web Audio prend le relais sans erreur.
 - **Provenance** : quatre MP3 générés localement avec Stable Audio 3 (Stability AI Community License), détails dans `AUDIO-PROVENANCE.md`.
 
+## Graphismes
+
+- Aurores boréales animées, étoiles filantes périodiques, lune et halo réchauffés ; en Mode Féerie et pendant la Dernière Tournée, le ciel, le brouillard et les lumières basculent vers une palette ambre et violette.
+- Trois quartiers déterministes qui alternent tous les quatre tronçons : Marché de Noël (chalets lumineux et guirlandes), Vieille ville (beffroi et horloge lumineuse), Quais gelés (patinoire et lampadaires), avec façades et liserés de toit propres à chaque quartier.
+- Ville vivante : fenêtres animées, volutes de cheminées, voitures et sapins lumineux, rafales de neige, traces du traîneau dans la neige, traînées de drift colorées par palier, feux d'artifice à la livraison et au vœu.
+- Traîneau enrichi : lanterne chaude à l'avant, rennes spectraux dorés visibles en Mode Féerie.
+- Image Open Graph et capture plateforme régénérées depuis le rendu 1.3.0.
+
 ## Crédits
 
 Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio. Code sous licence AGPL-3.0-or-later.

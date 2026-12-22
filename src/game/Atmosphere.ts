@@ -13,27 +13,39 @@ void main(){
 }`;
 const SKY_FRAG = /* glsl */ `
 uniform float uTime;
+uniform float uFever;
 varying vec3 vDir;
 float h31(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 void main(){
   vec3 d = normalize(vDir);
   float h = clamp(d.y, -0.3, 1.0);
-  vec3 top = vec3(0.024, 0.039, 0.078);
-  vec3 mid = vec3(0.045, 0.085, 0.19);
-  vec3 hor = vec3(0.063, 0.133, 0.29);
+  vec3 top = mix(vec3(0.024, 0.039, 0.078), vec3(0.10, 0.035, 0.16), uFever);
+  vec3 mid = mix(vec3(0.045, 0.085, 0.19), vec3(0.30, 0.12, 0.28), uFever);
+  vec3 hor = mix(vec3(0.075, 0.145, 0.30), vec3(0.62, 0.28, 0.20), uFever);
   vec3 col = mix(hor, mid, smoothstep(0.0, 0.22, h));
   col = mix(col, top, smoothstep(0.18, 0.85, h));
-  col += vec3(0.05, 0.12, 0.2) * exp(-abs(d.y) * 9.0) * 0.8;
+  col += mix(vec3(0.05, 0.12, 0.2), vec3(0.35, 0.16, 0.08), uFever) * exp(-abs(d.y) * 9.0) * 0.8;
   vec3 q = d * 160.0;
   vec3 id = floor(q);
   float r = h31(id);
   float dd = length(fract(q) - 0.5);
   float star = step(0.986, r) * smoothstep(0.32, 0.0, dd) * (0.6 + 0.4 * sin(uTime * 2.0 + r * 100.0));
-  col += vec3(0.8, 0.9, 1.0) * star * smoothstep(0.04, 0.3, d.y);
-  // aurore discrète
-  float au = smoothstep(0.15, 0.5, d.y) * smoothstep(0.9, 0.5, d.y);
-  float wave = 0.5 + 0.5 * sin(d.x * 7.0 + sin(d.z * 5.0 + uTime * 0.3) * 2.0 + uTime * 0.2);
-  col += vec3(0.0, 0.35, 0.28) * au * wave * 0.12;
+  col += mix(vec3(0.8, 0.9, 1.0), vec3(1.0, 0.9, 0.72), uFever) * star * smoothstep(0.04, 0.3, d.y);
+  // aurores boreales : rideaux verts et violets
+  float auMask = smoothstep(0.10, 0.34, d.y) * smoothstep(0.98, 0.42, d.y);
+  float w1 = sin(d.x * 5.0 + sin(d.z * 4.0 + uTime * 0.22) * 1.7 + uTime * 0.14);
+  float w2 = sin(d.x * 9.5 - d.z * 3.2 + uTime * 0.19 + 1.3);
+  float curtain = pow(clamp(0.5 + 0.5 * w1, 0.0, 1.0), 2.4);
+  float rays = 0.55 + 0.45 * sin(d.z * 14.0 + uTime * 0.6 + d.x * 6.0);
+  vec3 auCol = mix(vec3(0.08, 0.85, 0.55), vec3(0.42, 0.32, 0.98), smoothstep(-0.4, 0.8, w2));
+  col += auCol * auMask * (0.12 + curtain * rays * 0.5) * (1.0 + uFever * 0.9);
+  col += vec3(1.0, 0.55, 0.25) * auMask * curtain * uFever * 0.25;
+  // etoile filante periodique
+  float stT = mod(uTime, 7.0);
+  float shoot = smoothstep(0.0, 0.12, stT) * smoothstep(1.1, 0.25, stT);
+  vec3 sd = normalize(vec3(-0.55 + stT * 0.18, 0.62 - stT * 0.05, -0.72));
+  float sd2 = length(d - sd);
+  col += vec3(1.0, 0.93, 0.78) * shoot * smoothstep(0.035, 0.0, sd2) * 1.6;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -85,7 +97,8 @@ uniform vec3 uBox;
 varying float vA;
 void main(){
   vec3 seed = position;
-  vec3 fall = vec3(1.5, -5.0 - seed.x * 2.5, 0.0);
+  float gust = 1.5 + sin(uTime * 0.6 + seed.z * 6.283) * 2.4 + sin(uTime * 1.7 + seed.y * 4.0) * 0.8;
+  vec3 fall = vec3(gust, -5.0 - seed.x * 2.5, 0.0);
   vec3 p = seed * uBox + fall * uTime;
   vec3 rel = mod(p - uCam + uBox * 0.5, uBox) - uBox * 0.5;
   vec3 world = uCam + rel;
@@ -96,8 +109,9 @@ void main(){
   vA = (1.0 - smoothstep(28.0, 58.0, dist)) * (aEnd > 0.5 ? 0.1 : 0.85);
 }`;
 const SNOW_FRAG = /* glsl */ `
+uniform float uFever;
 varying float vA;
-void main(){ gl_FragColor = vec4(0.86, 0.93, 1.0, vA); }`;
+void main(){ gl_FragColor = vec4(mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 0.9, 0.72), uFever), vA); }`;
 
 function radialTexture(size: number, stops: [number, string][]): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -191,9 +205,21 @@ export class Atmosphere {
   private snow: THREE.LineSegments;
   private snowMat: THREE.ShaderMaterial;
   private moonDir = new THREE.Vector3(-0.38, 0.36, -0.85).normalize();
+  private fog: THREE.FogExp2;
+  private haloMat: THREE.SpriteMaterial;
+  private moonMat: THREE.SpriteMaterial;
+  private coldFog = new THREE.Color(FOG_HEX);
+  private warmFog = new THREE.Color(0x3a1f3a);
+  private coldSky = new THREE.Color(0x5a7fc0);
+  private warmSky = new THREE.Color(0xc47a9a);
+  private coldMoon = new THREE.Color(0xb8cfff);
+  private warmMoon = new THREE.Color(0xffd2a0);
+  private coldHalo = new THREE.Color(0xffffff);
+  private warmHalo = new THREE.Color(0xffb060);
 
   constructor(scene: THREE.Scene) {
-    scene.fog = new THREE.FogExp2(FOG_HEX, FOG_DENSITY);
+    this.fog = new THREE.FogExp2(FOG_HEX, FOG_DENSITY);
+    scene.fog = this.fog;
 
     this.hemi = new THREE.HemisphereLight(0x5a7fc0, 0x101a30, 1.35);
     this.moonLight = new THREE.DirectionalLight(0xb8cfff, 1.7);
@@ -201,13 +227,14 @@ export class Atmosphere {
     this.moonLight.target.position.set(0, 0, 0);
     this.group.add(this.hemi, this.moonLight, this.moonLight.target);
 
-    this.skyMat = new THREE.ShaderMaterial({ vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, uniforms: { uTime: { value: 0 } }, side: THREE.BackSide, depthWrite: false, fog: false });
+    this.skyMat = new THREE.ShaderMaterial({ vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, uniforms: { uTime: { value: 0 }, uFever: { value: 0 } }, side: THREE.BackSide, depthWrite: false, fog: false });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), this.skyMat);
     this.sky.renderOrder = -10;
     this.sky.frustumCulled = false;
     this.group.add(this.sky);
 
     const moonMat = new THREE.SpriteMaterial({ map: moonTexture(), fog: false, depthWrite: false, transparent: true });
+    this.moonMat = moonMat;
     this.moon = new THREE.Sprite(moonMat);
     this.moon.scale.set(190, 190, 1);
     this.moon.renderOrder = -9;
@@ -223,6 +250,7 @@ export class Atmosphere {
       transparent: true,
       blending: THREE.AdditiveBlending,
     });
+    this.haloMat = haloMat;
     this.halo = new THREE.Sprite(haloMat);
     this.halo.scale.set(1100, 1100, 1);
     this.halo.renderOrder = -9;
@@ -266,7 +294,7 @@ export class Atmosphere {
     this.snowMat = new THREE.ShaderMaterial({
       vertexShader: SNOW_VERT,
       fragmentShader: SNOW_FRAG,
-      uniforms: { uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBox: { value: new THREE.Vector3(80, 50, 80) } },
+      uniforms: { uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBox: { value: new THREE.Vector3(80, 50, 80) }, uFever: { value: 0 } },
       transparent: true,
       depthWrite: false,
     });
@@ -275,10 +303,12 @@ export class Atmosphere {
     this.group.add(this.snow);
   }
 
-  update(camera: THREE.Camera, time: number, vx: number, vy: number, vz: number) {
+  update(camera: THREE.Camera, time: number, vx: number, vy: number, vz: number, fever = 0) {
     const cp = camera.position;
+    const f = Math.max(0, Math.min(1, fever));
     this.sky.position.copy(cp);
     this.skyMat.uniforms.uTime.value = time;
+    this.skyMat.uniforms.uFever.value = f;
     this.moon.position.copy(cp).addScaledVector(this.moonDir, 1200);
     this.halo.position.copy(cp).addScaledVector(this.moonDir, 1250);
     this.ground.position.x = cp.x;
@@ -286,5 +316,15 @@ export class Atmosphere {
     this.snowMat.uniforms.uCam.value.copy(cp);
     this.snowMat.uniforms.uVel.value.set(vx, vy, vz);
     this.snowMat.uniforms.uTime.value = time;
+    this.snowMat.uniforms.uFever.value = f;
+    this.fog.color.lerpColors(this.coldFog, this.warmFog, f);
+    const gf = this.groundMat.uniforms.uFog.value as THREE.Vector3;
+    gf.set(this.fog.color.r, this.fog.color.g, this.fog.color.b);
+    this.hemi.color.lerpColors(this.coldSky, this.warmSky, f);
+    this.hemi.intensity = 1.35 + 0.25 * f;
+    this.moonLight.color.lerpColors(this.coldMoon, this.warmMoon, f);
+    this.moonLight.intensity = 1.7 + 0.35 * f;
+    this.haloMat.color.lerpColors(this.coldHalo, this.warmHalo, f);
+    this.moonMat.color.lerpColors(this.coldHalo, this.warmMoon, f);
   }
 }

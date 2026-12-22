@@ -178,6 +178,7 @@ export interface Garland {
 }
 
 export type StarKind = 'star' | 'gold';
+export type District = 'marche' | 'vieille' | 'quais';
 
 export interface StarData {
   kind: StarKind;
@@ -202,6 +203,7 @@ export interface MailboxData {
 export interface Chunk {
   index: number;
   kind: ChunkKind;
+  district: District;
   backZ: number;
   frontZ: number;
   latticeZ: number;
@@ -213,6 +215,7 @@ export interface Chunk {
   stars: StarData[];
   mailboxes: MailboxData[];
   sideViews: unknown[];
+  decorView: unknown;
   streetSlot: number;
 }
 

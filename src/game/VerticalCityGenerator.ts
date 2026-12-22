@@ -20,6 +20,7 @@ import {
   type ChunkKind,
   type ChimneyData,
   type ChimneyType,
+  type District,
   type Garland,
   type MailboxData,
   type Obstacle,
@@ -32,7 +33,8 @@ import {
   type WallPush,
   type WorldQuery,
 } from './core';
-import { CityAssets, ChimneyView, GARLAND_POINTS, GarlandView, MailboxView, SideBuilding, SlabView, StarView, StreetLife, makeObstacleView } from './CityViews';
+import { CityAssets, ChimneyView, DistrictDecor, GARLAND_POINTS, GarlandView, MailboxView, SideBuilding, SlabView, StarView, StreetLife, makeObstacleView } from './CityViews';
+import { districtForChunk } from './gameplay';
 
 const STREET_SLOTS = 12;
 const OBSTACLE_KINDS: ObstacleKind[] = ['snowman', 'boxes', 'antenna', 'ac', 'skylight'];
@@ -73,7 +75,7 @@ export class VerticalCityGenerator implements WorldQuery {
 
   // --- pools de données
   private chunkPool = new Pool<Chunk>(
-    () => ({ index: 0, kind: 'wide', backZ: 0, frontZ: 0, latticeZ: 0, gapAfter: 0, slabs: [], obstacles: [], chimneys: [], garlands: [], stars: [], mailboxes: [], sideViews: [], streetSlot: -1 }),
+    () => ({ index: 0, kind: 'wide', district: 'marche', backZ: 0, frontZ: 0, latticeZ: 0, gapAfter: 0, slabs: [], obstacles: [], chimneys: [], garlands: [], stars: [], mailboxes: [], sideViews: [], decorView: null, streetSlot: -1 }),
     12,
   );
   private slabPool = new Pool<Slab>(
@@ -169,6 +171,12 @@ export class VerticalCityGenerator implements WorldQuery {
     this.group.add(v.group);
     return v;
   }, 6);
+  private decorViews = new Pool<DistrictDecor>(() => {
+    const v = new DistrictDecor(this.assets);
+    v.group.visible = false;
+    this.group.add(v.group);
+    return v;
+  }, 8);
   private obsViews: Record<string, Pool<THREE.Group>> = {};
 
   constructor() {
@@ -305,6 +313,12 @@ export class VerticalCityGenerator implements WorldQuery {
       b.mesh.visible = false;
       this.sidePool.release(b);
     }
+    if (c.decorView) {
+      const d = c.decorView as DistrictDecor;
+      d.group.visible = false;
+      this.decorViews.release(d);
+      c.decorView = null;
+    }
     if (c.streetSlot >= 0) {
       this.street.release(c.streetSlot);
       this.freeSlots.push(c.streetSlot);
@@ -317,6 +331,7 @@ export class VerticalCityGenerator implements WorldQuery {
     c.stars.length = 0;
     c.mailboxes.length = 0;
     c.sideViews.length = 0;
+    c.decorView = null;
     this.chunkMap.delete(c.index);
     this.chunkPool.release(c);
   }
@@ -347,7 +362,7 @@ export class VerticalCityGenerator implements WorldQuery {
     s.icy = icy;
     s.ramp = ramp;
     const v = this.slabViews.acquire();
-    v.configure(s);
+    v.configure(s, c.district);
     v.group.visible = true;
     s.view = v;
     c.slabs.push(s);
@@ -370,6 +385,8 @@ export class VerticalCityGenerator implements WorldQuery {
     c.mailboxes.length = 0;
     c.sideViews.length = 0;
     c.index = k;
+    const district = districtForChunk(k);
+    c.district = district;
     const kind: ChunkKind = k === 0 ? 'start' : k === 1 ? 'wide' : this.pickKind(rng, d, k);
     c.kind = kind;
 
@@ -479,12 +496,18 @@ export class VerticalCityGenerator implements WorldQuery {
 
     this.addStarsAndMailboxes(c, rng, k, kind, rampCx);
 
-    this.addSideBuildings(c, rng, k);
+    this.addSideBuildings(c, rng, k, district);
+
+    // decor de quartier (marche, beffroi, patinoire)
+    const decor = this.decorViews.acquire();
+    decor.configure(district, c.latticeZ, k);
+    decor.group.visible = true;
+    c.decorView = decor;
 
     // slot de rue (voitures / lampadaires / sapins)
     const slot = this.freeSlots.pop();
     c.streetSlot = slot === undefined ? -1 : slot;
-    if (slot !== undefined) this.street.assign(slot, c.latticeZ);
+    if (slot !== undefined) this.street.assign(slot, c.latticeZ, district);
 
     this.chunkMap.set(k, c);
     this.last = { y, cx, gap, frontZ: c.frontZ, poleXs, rampCx, kind };
@@ -760,7 +783,7 @@ export class VerticalCityGenerator implements WorldQuery {
     c.garlands.push(g);
   }
 
-  private addSideBuildings(c: Chunk, rng: Rng, k: number) {
+  private addSideBuildings(c: Chunk, rng: Rng, k: number, district: District) {
     const zTop = -k * CHUNK_PITCH - 24;
     for (const side of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
@@ -768,12 +791,12 @@ export class VerticalCityGenerator implements WorldQuery {
         const w = rng.range(14, 26);
         const x = side * (40 + i * 20 + rng.range(0, 12));
         const z = zTop - (i + 0.5) * 24 + rng.range(-1, 1);
-        b.configure(x, rng.range(-44, -8), z, w, rng.range(16, 21));
+        b.configure(x, rng.range(-44, -8), z, w, rng.range(16, 21), district);
         b.mesh.visible = true;
         c.sideViews.push(b);
       }
       const t = this.sidePool.acquire();
-      t.configure(side * rng.range(120, 200), rng.range(8, 58), zTop - rng.range(10, 60), rng.range(22, 30), rng.range(22, 30));
+      t.configure(side * rng.range(120, 200), rng.range(8, 58), zTop - rng.range(10, 60), rng.range(22, 30), rng.range(22, 30), district);
       t.mesh.visible = true;
       c.sideViews.push(t);
     }

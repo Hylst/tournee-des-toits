@@ -709,6 +709,7 @@ export class GameEngine {
     const effect = pickWishEffect({ timeLeft: this.timeLeft, burningNear: burning.length, giftTargetsNear: targets.length });
     this.audio.wish();
     this.vfx.ring(s.x, s.y + 0.6, s.z, 0xffd34d, 20, 0.9);
+    this.vfx.firework(s.x, s.y + 2.0, s.z, [0xffd34d, 0xff5a8a, 0x70f0ff, 0xffffff]);
     this.vfx.stars(s.x, s.y + 1.2, s.z, 24, 12);
     if (effect === 'frost') {
       for (const c of burning) {
@@ -994,6 +995,7 @@ export class GameEngine {
         this.audio.plop();
         this.audio.chime(Math.min(11, this.mult - 1), vip || !!e.double);
         vfx.stars(e.x, e.y + 0.5, e.z, vip ? 46 : 14, vip ? 14 : 9);
+        vfx.firework(e.x, e.y + 1.0, e.z, vip ? [0xffd34d, 0xff5cf0, 0xffffff, 0x70f0ff] : [0xffd34d, 0xff5a8a, 0xffffff]);
         vfx.puff(e.x, e.y, e.z, 6, 0xffffff);
         vfx.ring(e.x, e.y, e.z, vip ? 0xffd34d : 0xffffff, vip ? 10 : 6, 0.5);
         vfx.shake(vip ? 0.3 : 0.12);
@@ -1024,6 +1026,7 @@ export class GameEngine {
         this.audio.chime(Math.min(11, this.mult - 1), true);
         this.audio.plop();
         vfx.stars(e.x, e.y, e.z, 30, 12);
+        vfx.firework(e.x, e.y + 1.0, e.z, [0xffd34d, 0xff5a8a, 0x70f0ff, 0xffffff]);
         vfx.ring(e.x, e.y, e.z, 0xffd34d, 10, 0.6);
         vfx.puff(e.x, e.y, e.z, 8, 0xfff0c0);
         vfx.shake(0.22);
@@ -1103,8 +1106,11 @@ export class GameEngine {
     const boostFrac = clamp((s.speed - 30) / 34, 0, 1);
     const throttle = this.state === 'PLAYING' && (this.keys.has('KeyW') || this.keys.has('KeyZ') || this.keys.has('ArrowUp') || this.touch.throttle);
 
+    // palette jour/nuit : feerie chaleureuse en Mode Feerie et derniere tournee
+    const feverVis = (this.city.fever = damp(this.city.fever, this.fever ? 1 : 0, 4, real));
+
     // modèle
-    this.model.update(real, this.time, a, s, throttle, s.steerSm, boostFrac);
+    this.model.update(real, this.time, a, s, throttle, s.steerSm, boostFrac, feverVis);
 
     // caméra
     if (this.state === 'TITLE_ORBIT') {
@@ -1135,9 +1141,8 @@ export class GameEngine {
     if (this.state === 'PLAYING') this.computeAim(ix, iy, iz);
 
     // monde
-    this.city.fever = damp(this.city.fever, this.fever ? 1 : 0, 4, real);
     this.city.animate(this.time, this.h, vfx.camera.fov);
-    this.atmosphere.update(vfx.camera, this.time, s.vx, s.vy, s.vz);
+    this.atmosphere.update(vfx.camera, this.time, s.vx, s.vy, s.vz, feverVis);
 
     // grappin visuel
     if (s.rescue.active) {
@@ -1198,12 +1203,17 @@ export class GameEngine {
           const tier = s.driftTier;
           for (const p of [L, R]) {
             vfx.spark(p.x, p.y, p.z, tier, s.vx, s.vz);
+            vfx.driftRibbon(p.x, p.y, p.z, s.vx, s.vz, tier);
             if (tier >= 3) vfx.spark(p.x, p.y, p.z, 3, s.vx, s.vz);
           }
           if (r() < 0.6) vfx.snowSpray(L.x, L.y, L.z, s.vx, s.vz);
         } else if (s.speed > 10 && r() < clamp(s.speed / 45, 0.2, 0.9)) {
           vfx.snowSpray(L.x, L.y, L.z, s.vx, s.vz);
           vfx.snowSpray(R.x, R.y, R.z, s.vx, s.vz);
+          if (r() < 0.75) {
+            vfx.snowTrack(L.x, L.y, L.z, s.vx, s.vz);
+            vfx.snowTrack(R.x, R.y, R.z, s.vx, s.vz);
+          }
         }
       }
     }

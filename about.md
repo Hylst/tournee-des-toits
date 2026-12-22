@@ -21,7 +21,7 @@ Le jeu se joue au clavier et à la souris sur ordinateur, et avec des commandes 
 - Tailwind CSS 4 pour la remise à zéro et les styles de base, complété par une feuille CSS dédiée
 - Musiques, ambiance et fanfare générées localement avec Stable Audio 3, décodées en Web Audio
 - Effets sonores, moteur, glace, grind et vent synthétisés en Web Audio avec réverbération et compresseur maître
-- Graphismes 3D 100 % procéduraux, sans image externe
+- Graphismes 3D 100 % procéduraux, sans image externe : aurores boréales, quartiers thématiques (marché de Noël, vieille ville, quais gelés), rennes spectraux en Mode Féerie
 - Tests Vitest et Playwright, audit axe-core, CI GitHub Actions
 
 ## Transparence

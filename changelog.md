@@ -1,5 +1,13 @@
 # Changelog de La Tournée des Toits
 
+## 1.3.0 (22/12/2026)
+
+- Aurores boréales, étoiles filantes et palette chaleureuse, avec bascule ambre et violette en Mode Féerie et Dernière Tournée.
+- Trois quartiers déterministes (Marché de Noël, Vieille ville, Quais gelés) avec façades, liserés, chalets, beffroi et patinoire.
+- Rafales de neige, traces du traîneau, traînées de drift, feux d'artifice de livraison et de vœu.
+- Lanterne et rennes spectraux sur le traîneau en Mode Féerie ; image Open Graph et capture régénérées.
+- 36 tests Vitest et 9 E2E Playwright.
+
 ## 1.2.0 (22/12/2026)
 
 - Étoiles de Noël sur les toits, rampes et guirlandes, étoiles dorées rares, jauge de vœu et effets contextuels (souffle polaire, sablier +3 s, pluie de cadeaux).

@@ -471,6 +471,35 @@ export class VFXAndCameraRig {
     }
   }
 
+  snowTrack(x: number, y: number, z: number, vx: number, vz: number) {
+    const r = this.rng;
+    this.norm.emit(x, y + 0.04, z, vx * -0.05 + r.range(-0.4, 0.4), 0.2, vz * -0.05 + r.range(-0.4, 0.4), r.range(0.9, 1.4), 0.35, 0.95, 0xf2f8ff, 0xa8c0e8, 0, 0.8, 0, 0.35);
+  }
+
+  driftRibbon(x: number, y: number, z: number, vx: number, vz: number, tier: number) {
+    const r = this.rng;
+    const cols = [
+      [0xffffff, 0xaaccff],
+      [0x4aa8ff, 0x1030ff],
+      [0xffa020, 0xff3a00],
+      [0xc46bff, 0x6a00ff],
+    ][Math.max(0, Math.min(3, tier))];
+    this.add.emit(x, y + 0.1, z, vx * -0.15 + r.range(-0.8, 0.8), r.range(0.6, 2.0), vz * -0.15 + r.range(-0.8, 0.8), r.range(0.35, 0.6), 0.75, 0.25, cols[0], cols[1], 4, 1.0, 0, 0.85);
+  }
+
+  firework(x: number, y: number, z: number, colors: number[] = [0xffd34d, 0xff5a8a, 0x70f0ff, 0xffffff]) {
+    const r = this.rng;
+    for (let k = 0; k < 3; k++) {
+      const col = colors[k % colors.length];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + k * 0.7;
+        const e = r.range(0.2, 0.9);
+        const s = r.range(6, 11);
+        this.add.emit(x, y, z, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s + 2, Math.sin(a) * Math.cos(e) * s, r.range(0.5, 0.9), 0.55, 0.05, col, 0xff8a00, 9, 1.1, 1, 1);
+      }
+    }
+  }
+
   snowSpray(x: number, y: number, z: number, vx: number, vz: number) {
     const r = this.rng;
     this.norm.emit(x, y + 0.1, z, vx * -0.12 + r.range(-2.5, 2.5), r.range(1, 3.2), vz * -0.12 + r.range(-2.5, 2.5), r.range(0.35, 0.7), 0.5, 1.4, 0xdce9ff, 0x90a8d0, 6, 1.5, 0, 0.55);
