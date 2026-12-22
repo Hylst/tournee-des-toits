@@ -15,7 +15,7 @@ export const GIFT_GRAVITY = 70;
 export const SNOW_GRAVITY = 26;
 export const LOCK_RANGE = 45;
 
-export type GameStateName = 'TITLE_ORBIT' | 'COUNTDOWN' | 'PLAYING' | 'HITSTOP' | 'TIME_OVER';
+export type GameStateName = 'TITLE_ORBIT' | 'COUNTDOWN' | 'PLAYING' | 'HITSTOP' | 'PAUSED' | 'RESUMING' | 'TIME_OVER';
 export type ChimneyType = 'classic' | 'vip' | 'burning' | 'giant';
 export type ObstacleKind = 'snowman' | 'boxes' | 'antenna' | 'ac' | 'skylight' | 'chimney';
 export type ChunkKind = 'start' | 'wide' | 'slope' | 'ramp' | 'crossing';

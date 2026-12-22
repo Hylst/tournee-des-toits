@@ -189,7 +189,7 @@ test("audio : musiques locales chargees, mode fichier et mute conserve", async (
   await page.keyboard.press("KeyM");
   await expect.poll(async () => (await debugState(page)).audio.muted, { timeout: 3_000 }).toBe(true);
   const saved = await page.evaluate(() => localStorage.getItem("tournee-des-toits-v1"));
-  expect(JSON.parse(saved ?? "{}")).toMatchObject({ version: 2, muted: true });
+  expect(JSON.parse(saved ?? "{}")).toMatchObject({ version: 3, muted: true });
   await page.keyboard.press("KeyM");
   await expect.poll(async () => (await debugState(page)).audio.muted, { timeout: 3_000 }).toBe(false);
 
@@ -362,7 +362,7 @@ test("modes, tempete, defi du jour, carnet et reglages", async ({ page }) => {
   // rechargement : reglages et carnet conserves, trophees visibles
   await page.reload();
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
-  expect(stored).toMatchObject({ version: 2 });
+  expect(stored).toMatchObject({ version: 3 });
   expect(stored.musicVolume).toBeCloseTo(0.4, 3);
   expect(stored.sfxVolume).toBeCloseTo(0.5, 3);
   await page.getByRole("button", { name: "CARNET DE TOURNÉE" }).click();
@@ -434,7 +434,7 @@ test("HUD mobile sans chevauchement en Tempete", async ({ browser }) => {
   }
 });
 
-test("sauvegarde v1 migree en v2 au chargement", async ({ page }) => {
+test("sauvegarde v1 migree en v3 au chargement", async ({ page }) => {
   const tracker = await trackErrors(page);
   await page.goto("./?debug");
   await page.evaluate(() => localStorage.setItem("tournee-des-toits-v1", JSON.stringify({ version: 1, best: 2468, muted: true })));
@@ -445,13 +445,14 @@ test("sauvegarde v1 migree en v2 au chargement", async ({ page }) => {
   await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
   await waitForPlaying(page);
   const st = await debugState(page);
-  expect(st.save.version).toBe(2);
+  expect(st.save.version).toBe(3);
   expect(st.save.best).toBe(2468);
+  expect(st.save.quality).toBe("auto");
   expect(st.muted).toBe(true);
   await page.keyboard.press("KeyM");
   await expect.poll(async () => (await debugState(page)).muted, { timeout: 3_000 }).toBe(false);
   const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
-  expect(migrated).toMatchObject({ version: 2, best: 2468, muted: false });
+  expect(migrated).toMatchObject({ version: 3, best: 2468, muted: false });
   expect(tracker.errors).toEqual([]);
   expect(tracker.external).toEqual([]);
 });
@@ -471,7 +472,7 @@ test("fin de tournee, record sauvegarde et sauvegarde abimee", async ({ page }) 
   await expect(page.locator("#resNew")).toBeVisible();
   await expect(page.locator("#results .res-credit")).toContainText("Geoffroy Streit (Hylst)");
   const stored = await page.evaluate(() => localStorage.getItem("tournee-des-toits-v1"));
-  expect(JSON.parse(stored ?? "{}")).toMatchObject({ version: 2, best: 1234 });
+  expect(JSON.parse(stored ?? "{}")).toMatchObject({ version: 3, best: 1234 });
 
   await page.reload();
   await expect(page.locator("#titleBest")).toContainText("234");
@@ -483,4 +484,151 @@ test("fin de tournee, record sauvegarde et sauvegarde abimee", async ({ page }) 
   await expect(page.locator("#titleBest")).toContainText("RECORD");
   expect(tracker.errors).toEqual([]);
   expect(tracker.external).toEqual([]);
+});
+
+
+test("pause au clavier, bouton, auto-pause et reprise avec decompte", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  const t0 = (await debugState(page)).timer;
+  await page.keyboard.press("KeyP");
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 3_000 }).toBe("PAUSED");
+  await expect(page.locator("#pauseScreen")).toBeVisible();
+  await expect(page.locator("#pauseTitle")).toHaveText("PAUSE");
+  const pausedAudio = await debugState(page);
+  expect(pausedAudio.audio.paused).toBe(true);
+  const tPaused = pausedAudio.timer;
+  await page.waitForTimeout(700);
+  expect((await debugState(page)).timer).toBeCloseTo(tPaused, 5);
+  expect(tPaused).toBeLessThanOrEqual(t0);
+
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 2_000 }).toBe("RESUMING");
+  await waitForPlaying(page);
+  await expect(page.locator("#pauseScreen")).toBeHidden();
+  await expect.poll(async () => (await debugState(page)).audio.paused, { timeout: 3_000 }).toBe(false);
+  await expect.poll(async () => (await debugState(page)).timer, { timeout: 5_000 }).toBeLessThan(tPaused);
+
+  await page.locator("#pauseBtn").click();
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 3_000 }).toBe("PAUSED");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await waitForPlaying(page);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 3_000 }).toBe("PAUSED");
+  await expect(page.locator("#pauseKicker")).toHaveText("PAUSE AUTOMATIQUE");
+  await page.getByRole("button", { name: "Recommencer" }).click();
+  await expect.poll(async () => (await debugState(page)).state, { timeout: 8_000 }).toBe("PLAYING");
+  await expect(page.locator("#pauseScreen")).toBeHidden();
+
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+});
+
+test("tactile analogique, acceleration auto, gaucher, tutoriel et manette simulee", async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+  const page = await context.newPage();
+  const tracker = await trackErrors(page);
+  await page.goto("./?debug");
+  await page.getByRole("button", { name: "RÉGLAGES" }).tap();
+  await expect(page.locator("#settingsPanel")).toBeVisible();
+  await page.locator("label[for=optSteerAnalog]").tap();
+  await page.locator("label[for=optAutoAccel]").tap();
+  await page.locator("label[for=optLeftHanded]").tap();
+  await page.locator("label[for=optVibration]").tap();
+  const rowSizes = await page.evaluate(() =>
+    [...document.querySelectorAll("#settingsPanel .check-row")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { w: r.width, h: r.height };
+    }),
+  );
+  expect(rowSizes.length).toBe(4);
+  for (const r of rowSizes) expect(r.h).toBeGreaterThanOrEqual(44);
+  await page.getByRole("button", { name: "Fermer les réglages" }).tap();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
+  expect(saved).toMatchObject({ steerAnalog: true, autoAccel: true, leftHanded: true, vibration: true });
+
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).tap();
+  await waitForPlaying(page);
+  await expect(page.locator(".ui-root")).toHaveClass(/left-handed/);
+  await expect(page.locator("#touchSteer")).toBeVisible();
+  await expect(page.locator('button[aria-label="Tourner à droite"]')).toBeHidden();
+  const box = await page.locator("#touchSteer").boundingBox();
+  if (!box) throw new Error("pad de glissement absent");
+  await page.locator("#touchSteer").dispatchEvent("pointerdown", { pointerId: 31, pointerType: "touch", isPrimary: true, button: 0, clientX: box.x + box.width * 0.9, clientY: box.y + box.height / 2 });
+  await expect.poll(async () => (await debugState(page)).steer, { timeout: 4_000, intervals: [100, 200] }).toBeGreaterThan(0.4);
+  await page.locator("#touchSteer").dispatchEvent("pointerup", { pointerId: 31, pointerType: "touch", isPrimary: true, button: 0 });
+  await expect.poll(async () => (await debugState(page)).steer, { timeout: 3_000 }).toBe(0);
+  await expect.poll(async () => (await debugState(page)).speed, { timeout: 8_000, intervals: [100, 250] }).toBeGreaterThan(30);
+
+  await expect(page.locator("#tutorialTip")).toBeVisible();
+  await expect(page.locator("#tutorialText")).toContainText("Drift");
+  await page.getByRole("button", { name: "Compris" }).tap();
+  await expect(page.locator("#tutorialTip")).toBeHidden();
+  await expect.poll(async () => (await debugState(page)).save.tutorialSeen, { timeout: 3_000 }).toBe(true);
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
+  await context.close();
+
+  // Manette simulee : stick, gachette et bouton Start.
+  const padContext = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1280, height: 800 } });
+  const padPage = await padContext.newPage();
+  await padPage.addInitScript(() => {
+    const state = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    (window as unknown as { __fakePad: typeof state }).__fakePad = state;
+    navigator.getGamepads = () => [
+      {
+        connected: true,
+        id: "Manette test",
+        index: 0,
+        mapping: "standard",
+        timestamp: 0,
+        axes: state.axes,
+        buttons: state.buttons,
+      } as unknown as Gamepad,
+    ];
+  });
+  const padTracker = await trackErrors(padPage);
+  await padPage.goto("./?debug");
+  await padPage.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(padPage);
+  await padPage.evaluate(() => {
+    const pad = (window as unknown as { __fakePad: { axes: number[]; buttons: { pressed: boolean; value: number }[] } }).__fakePad;
+    pad.axes[0] = -0.8;
+    pad.buttons[7] = { pressed: true, value: 1 };
+  });
+  await expect.poll(async () => (await debugState(padPage)).gamepad.steer, { timeout: 3_000, intervals: [100, 200] }).toBeLessThan(-0.3);
+  await expect.poll(async () => (await debugState(padPage)).gamepad.throttle, { timeout: 3_000 }).toBe(true);
+  await expect.poll(async () => (await debugState(padPage)).speed, { timeout: 8_000, intervals: [100, 250] }).toBeGreaterThan(30);
+  await padPage.evaluate(() => {
+    const pad = (window as unknown as { __fakePad: { axes: number[]; buttons: { pressed: boolean; value: number }[] } }).__fakePad;
+    pad.buttons[9] = { pressed: true, value: 1 };
+  });
+  await expect.poll(async () => (await debugState(padPage)).state, { timeout: 3_000 }).toBe("PAUSED");
+  await padPage.evaluate(() => {
+    const pad = (window as unknown as { __fakePad: { axes: number[]; buttons: { pressed: boolean; value: number }[] } }).__fakePad;
+    pad.buttons[9] = { pressed: false, value: 0 };
+  });
+  await expect.poll(async () => (await debugState(padPage)).gamepad.pause, { timeout: 3_000 }).toBe(false);
+  await padPage.evaluate(() => {
+    const pad = (window as unknown as { __fakePad: { axes: number[]; buttons: { pressed: boolean; value: number }[] } }).__fakePad;
+    pad.buttons[9] = { pressed: true, value: 1 };
+  });
+  await expect.poll(async () => (await debugState(padPage)).state, { timeout: 3_000 }).toBe("RESUMING");
+  await padPage.evaluate(() => {
+    const pad = (window as unknown as { __fakePad: { axes: number[]; buttons: { pressed: boolean; value: number }[] } }).__fakePad;
+    pad.buttons[9] = { pressed: false, value: 0 };
+  });
+  await waitForPlaying(padPage);
+  expect(padTracker.errors).toEqual([]);
+  expect(padTracker.external).toEqual([]);
+  await padContext.close();
 });

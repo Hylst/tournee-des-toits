@@ -79,6 +79,9 @@ export class ProceduralAudioSynth {
   private ambienceBus!: GainNode;
   private musicVolNode!: GainNode;
   private sfxVolNode!: GainNode;
+  private pauseNode!: GainNode;
+  private pauseFilter!: BiquadFilterNode;
+  private paused = false;
   private musicVol = 1;
   private sfxVol = 1;
   private reverb!: ConvolverNode;
@@ -143,6 +146,7 @@ export class ProceduralAudioSynth {
       muted: this.muted,
       musicVolume: this.musicVol,
       sfxVolume: this.sfxVol,
+      paused: this.paused,
     };
   }
 
@@ -171,7 +175,15 @@ export class ProceduralAudioSynth {
 
     this.musicVolNode = ctx.createGain();
     this.musicVolNode.gain.value = this.musicVol;
-    this.musicVolNode.connect(this.master);
+    this.pauseFilter = ctx.createBiquadFilter();
+    this.pauseFilter.type = 'lowpass';
+    this.pauseFilter.frequency.value = 20000;
+    this.pauseFilter.Q.value = 0.7;
+    this.pauseNode = ctx.createGain();
+    this.pauseNode.gain.value = 1;
+    this.musicVolNode.connect(this.pauseFilter);
+    this.pauseFilter.connect(this.pauseNode);
+    this.pauseNode.connect(this.master);
     this.sfxVolNode = ctx.createGain();
     this.sfxVolNode.gain.value = this.sfxVol;
     this.sfxVolNode.connect(this.master);
@@ -504,6 +516,16 @@ export class ProceduralAudioSynth {
     }
     if (this.ctx) void this.ctx.close();
     this.ctx = null;
+  }
+
+  /** Pause : baisse la musique et l'ambiance et applique un passe-bas doux. */
+  setPaused(on: boolean) {
+    this.paused = on;
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime;
+    this.pauseNode.gain.setTargetAtTime(on ? 0.32 : 1, t, 0.08);
+    this.pauseFilter.frequency.setTargetAtTime(on ? 650 : 20000, t, 0.08);
   }
 
   setMuted(m: boolean) {

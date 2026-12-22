@@ -4,7 +4,7 @@
 
 ## Le jeu
 
-Le Père Noël pilote un traîneau à réaction sur les toits d'une ville enneigée. En 60 secondes, il faut livrer les cadeaux dans les cheminées et les boîtes aux lettres, éteindre les conduits en feu à la boule de neige, collecter les étoiles pour exaucer des vœux, enchaîner les drifts, les sauts, les tonneaux et les grinds sur les guirlandes pour faire monter le combo. Dans les dix dernières secondes, la Dernière Tournée relance la musique et la pression. Trois modes sont proposés : la Tournée 60 s, la Tempête sans fin avec trois grappins et le Défi du jour à graine datée. Un carnet de tournée réunit trophées et statistiques, les volumes de musique et d'effets se règlent séparément, et la sauvegarde locale v2 conserve records et top 5 par mode.
+Le Père Noël pilote un traîneau à réaction sur les toits d'une ville enneigée. En 60 secondes, il faut livrer les cadeaux dans les cheminées et les boîtes aux lettres, éteindre les conduits en feu à la boule de neige, collecter les étoiles pour exaucer des vœux, enchaîner les drifts, les sauts, les tonneaux et les grinds sur les guirlandes pour faire monter le combo. Dans les dix dernières secondes, la Dernière Tournée relance la musique et la pression. Trois modes sont proposés : la Tournée 60 s, la Tempête sans fin avec trois grappins et le Défi du jour à graine datée. Un carnet de tournée réunit trophées et statistiques, les volumes de musique et d'effets se règlent séparément, la pause et l'auto-pause protègent chaque tournée, la manette et un pilotage tactile analogique optionnel complètent le clavier et les boutons, et la sauvegarde locale v3 conserve records, top 5 par mode et options.
 
 Le jeu se joue au clavier et à la souris sur ordinateur, et avec des commandes tactiles à l'écran sur mobile et tablette. Une panne de WebGL affiche un message clair au lieu d'une page blanche.
 
@@ -26,7 +26,7 @@ Le jeu se joue au clavier et à la souris sur ordinateur, et avec des commandes 
 
 ## Transparence
 
-Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio. Jeu disponible en Tournée 60 s, Tempête sans fin et Défi du jour, avec carnet de tournée et sauvegarde locale v2.
+Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio. Jeu disponible en Tournée 60 s, Tempête sans fin et Défi du jour, avec carnet de tournée, pause, manette et sauvegarde locale v3.
 
 ## Contact
 

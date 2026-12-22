@@ -40,9 +40,19 @@ export interface DebugState {
     top5: Record<string, number[]>;
     stats: Record<string, number>;
     trophies: string[];
+    quality: string;
+    steerAnalog: boolean;
+    autoAccel: boolean;
+    leftHanded: boolean;
+    vibration: boolean;
+    tutorialSeen: boolean;
   };
-  audio: { state: string; mode: string; loaded: string[]; musicWanted: boolean; playing: boolean; fever: boolean; muted: boolean; musicVolume: number; sfxVolume: number };
+  audio: { state: string; mode: string; loaded: string[]; musicWanted: boolean; playing: boolean; fever: boolean; muted: boolean; musicVolume: number; sfxVolume: number; paused: boolean };
   touch: { left: boolean; right: boolean; throttle: boolean; brake: boolean; drift: boolean };
+  touchSteer: number;
+  steer: number;
+  gamepad: { steer: number; throttle: boolean; brake: boolean; drift: boolean; jump: boolean; gift: boolean; snow: boolean; pause: boolean };
+  tutorialStep: number;
 }
 
 export async function trackErrors(page: Page) {
@@ -102,6 +112,10 @@ export async function debugState(page: Page): Promise<DebugState> {
       save: d.save,
       audio: d.audio,
       touch: d.touch,
+      touchSteer: d.touchSteer,
+      steer: d.steer,
+      gamepad: d.gamepad,
+      tutorialStep: d.tutorialStep,
     };
   });
 }

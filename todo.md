@@ -1,5 +1,12 @@
 # TODO de La Tournée des Toits
 
+## Contrôles et confort 2.1.0 (22/12/2026)
+
+- [x] Pause clavier, bouton tactile, auto-pause sur blur et visibilité, reprise avec décompte 3-2-1.
+- [x] Manette Gamepad API mappée par fonction pure testée, manette simulée en E2E.
+- [x] Pilotage tactile analogique, accélération automatique, mode gaucher, vibration optionnelle.
+- [x] Première tournée guidée, réglages persistés en sauvegarde v3 migrée depuis v1 et v2.
+
 ## Consolidation 2.0.1 (22/12/2026)
 
 - [x] HUD mobile sans chevauchement en Tournee et Tempete (voeu, grappins, mute, bannieres, radar) verifie en 390 x 844, 320 x 568 et 844 x 390.

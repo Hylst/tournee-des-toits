@@ -1,5 +1,14 @@
 # Changelog de La Tournée des Toits
 
+## 2.1.0 (22/12/2026)
+
+- Contrôles et confort : pause avec P, Échap ou bouton Pause, auto-pause sur perte de focus ou onglet caché, reprise avec décompte 3-2-1 et musique atténuée par passe-bas.
+- Manette Gamepad API (stick, gâchettes, boutons standard, croix directionnelle), mappage pur testé en Vitest.
+- Options tactiles persistées : pilotage par glissement analogique, accélération automatique, mode gaucher, vibration Android désactivée par défaut.
+- Première tournée guidée en trois conseils contextuels non bloquants, réactivables dans les réglages.
+- Sauvegarde v3 avec migration automatique depuis la v1 et la v2.
+- 56 tests Vitest et 14 E2E Playwright, build 1008 Ko (272 Ko gzip).
+
 ## 2.0.1 (22/12/2026)
 
 - Correctif de consolidation : HUD mobile sans chevauchement (jauge de vœu déplacée sous le score, grappins compacts, bannières repositionnées en portrait), panneaux défilables au doigt, titre inerte sous un panneau, curseurs de volume de 44 px.

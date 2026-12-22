@@ -26,6 +26,8 @@ tournee-des-toits-game-development/
 │       ├── Atmosphere.ts
 │       ├── BallisticsAndChimneys.ts
 │       ├── CityViews.ts
+│       ├── controls.test.ts
+│       ├── controls.ts
 │       ├── GameEngine.ts
 │       ├── ProceduralAudioSynth.ts
 │       ├── SleighModel.ts
@@ -64,7 +66,8 @@ tournee-des-toits-game-development/
 ## Rôle des modules
 
 - `core.ts` : constantes de simulation, types du monde, RNG déterministe, Pool, maths des toits inclinés.
-- `save.ts` : lecture et écriture défensives de `tournee-des-toits-v1` en version 2, migration automatique depuis la v1 (record, son, volumes, top 5, statistiques, trophées).
+- `controls.ts` : mappage pur de la manette Gamepad API (stick, gâchettes, boutons, croix directionnelle) et fusion du braquage.
+- `save.ts` : lecture et écriture défensives de `tournee-des-toits-v1` en version 3, migrations automatiques depuis la v1 (record, son) et la v2 (volumes, top 5, statistiques, trophées), options de commandes et tutoriel.
 - `gameplay.ts` : logique pure des étoiles et vœux, figures, climax, quartiers, modes et graine du Défi du jour.
 - `progression.ts` : 14 trophées, évaluation par tournée et mise à jour des records, top 5 et statistiques.
 - `SleighPhysicsEngine.ts` : pas fixe à 60 Hz, grip latéral, drift, saut, tonneau, grind, rampes, collisions, grappin.
@@ -75,6 +78,6 @@ tournee-des-toits-game-development/
 - `Atmosphere.ts` : ciel avec aurores boréales et étoiles filantes, lune, sol urbain, neige, lumières, palette Féerie et environnement réfléchi.
 - `VFXAndCameraRig.ts` : caméra, secousses, speed lines, particules, débris, anneaux, grappin visuel.
 - `ProceduralAudioSynth.ts` : bus et compresseur maître, réverbération à convolution, moteur, glace, grind, vent, effets, chargement des MP3 locaux, bascule Nuit polaire et Mode Féerie, fanfare et repli musical synthétisé en Web Audio.
-- `UIManager.ts` : HUD, écrans titre et bilan, sélecteur de mode, carnet, réglages de volumes, commandes tactiles, radar, réticule, popups.
-- `GameEngine.ts` : boucle à pas fixe, entrées clavier, souris et tactiles, états, modes Tournée, Tempête et Défi du jour, score, combo, mode Féerie, sauvegarde, API de test `?debug`.
+- `UIManager.ts` : HUD, écrans titre, pause et bilan, sélecteur de mode, carnet, réglages de volumes et de commandes, conseils de première tournée, commandes tactiles dont le pad de glissement analogique, radar, réticule, popups.
+- `GameEngine.ts` : boucle à pas fixe, entrées clavier, souris, tactiles et manette, pause et auto-pause, états, modes Tournée, Tempête et Défi du jour, tutoriel contextuel, score, combo, mode Féerie, sauvegarde, API de test `?debug`.
 - `App.tsx` : monte le moteur dans un repère `<main>` et affiche le repli WebGL.

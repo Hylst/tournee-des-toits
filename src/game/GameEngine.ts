@@ -11,14 +11,20 @@ import { VerticalCityGenerator } from './VerticalCityGenerator';
 import { BallisticsAndChimneys, type BallisticEvent } from './BallisticsAndChimneys';
 import { VFXAndCameraRig } from './VFXAndCameraRig';
 import { ProceduralAudioSynth } from './ProceduralAudioSynth';
-import { UIManager, rankFor, type HudState, type RadarBlip, type TouchAction } from './UIManager';
+import { UIManager, rankFor, type HudState, type RadarBlip, type SettingKey, type TouchAction } from './UIManager';
 import { Atmosphere, buildEnvironmentMap } from './Atmosphere';
 import { SleighModel } from './SleighModel';
 import { defaultSave, readSave, writeSave, type SaveData } from './save';
+import { mapGamepad, mergeSteer, type GamepadInput, type GamepadSnapshot } from './controls';
 
 const START_Z = -4;
 const RUN_TIME = 60;
 const TIER_TINT = [0xcfe6ff, 0x6ab4ff, 0xffa040, 0xc890ff];
+const TUTORIAL_TIPS = [
+  'Drift : maintiens Shift ou le bouton Drift en tournant pour monter les trois paliers.',
+  'Saut : Espace ou Sauter. Saute sur une guirlande pour grinder et gagner du turbo.',
+  'Lance tes cadeaux (E ou Cadeau) et une boule de neige (F ou Neige) sur les cheminées en feu.',
+];
 
 export class GameEngine {
   state: GameStateName = 'TITLE_ORBIT';
@@ -85,6 +91,12 @@ export class GameEngine {
   private lastSeed = 0;
   private resultsUnlocked: string[] = [];
   private touch = { left: false, right: false, throttle: false, brake: false, drift: false };
+  private touchSteer = 0;
+  private gamepadInput: GamepadInput = { steer: 0, throttle: false, brake: false, drift: false, jump: false, gift: false, snow: false, pause: false };
+  private resumeT = 0;
+  private resumeStep = -1;
+  private tutorialStep = 0;
+  private tutorialT = 0;
   private counters = { gifts: 0, snows: 0, jumps: 0, drifts: 0 };
   private wish = new WishMeter();
   private tricks = new TrickTracker();
@@ -173,6 +185,12 @@ export class GameEngine {
       onVolume: (kind, value) => this.setVolume(kind, value),
       onMute: () => this.toggleMute(),
       onTouch: (action, pressed) => this.setTouch(action, pressed),
+      onPause: () => this.pauseGame(false),
+      onResume: () => this.resumeGame(),
+      onSetting: (key, value) => this.setSetting(key, value),
+      onSteer: (value) => this.setTouchSteer(value),
+      onReplayTips: () => this.replayTips(),
+      onTipClose: () => this.dismissTutorial(),
       onUi: (kind) => this.audio.ui(kind),
     });
 
@@ -190,6 +208,7 @@ export class GameEngine {
     window.addEventListener('contextmenu', this.onContext);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('resize', this.onResize);
+    document.addEventListener('visibilitychange', this.onVisibility);
   }
 
   start() {
@@ -201,6 +220,76 @@ export class GameEngine {
     const muted = this.audio.toggleMute();
     this.save = writeSave({ ...this.save, muted });
     return muted;
+  }
+
+  private setTouchSteer(value: number) {
+    this.touchSteer = clamp(Number.isFinite(value) ? value : 0, -1, 1);
+  }
+
+  private setSetting(key: SettingKey, value: boolean) {
+    const next: SaveData = { ...this.save };
+    if (key === 'steerAnalog') next.steerAnalog = value;
+    else if (key === 'autoAccel') next.autoAccel = value;
+    else if (key === 'leftHanded') next.leftHanded = value;
+    else next.vibration = value;
+    this.save = writeSave(next);
+    if (key === 'steerAnalog' && !value) this.touchSteer = 0;
+    if (key === 'vibration' && value) this.vibrate(30);
+    this.ui.applySettings(this.save);
+  }
+
+  private replayTips() {
+    this.save = writeSave({ ...this.save, tutorialSeen: false });
+    this.ui.applySettings(this.save);
+  }
+
+  private dismissTutorial() {
+    this.tutorialStep = 0;
+    this.ui.hideTip();
+    this.markTutorialSeen();
+  }
+
+  private markTutorialSeen() {
+    if (!this.save.tutorialSeen) this.save = writeSave({ ...this.save, tutorialSeen: true });
+  }
+
+  private startTutorial() {
+    if (this.save.tutorialSeen) return;
+    this.tutorialStep = 1;
+    this.tutorialT = 0;
+    this.ui.showTip(TUTORIAL_TIPS[0]);
+  }
+
+  private advanceTutorial(next: number) {
+    this.tutorialStep = next;
+    this.tutorialT = 0;
+    this.ui.showTip(TUTORIAL_TIPS[next - 1]);
+  }
+
+  private updateTutorial(dt: number) {
+    if (this.tutorialStep === 0) return;
+    this.tutorialT += dt;
+    const s = this.physics.s;
+    if (this.tutorialStep === 1) {
+      if (s.drifting || this.counters.drifts > 0 || this.tutorialT > 7) this.advanceTutorial(2);
+    } else if (this.tutorialStep === 2) {
+      if (this.counters.jumps > 0 || s.grind || this.tutorialT > 8) this.advanceTutorial(3);
+    } else if (this.tutorialStep === 3) {
+      if (this.counters.gifts > 0 || this.counters.snows > 0 || this.tutorialT > 8) {
+        this.tutorialStep = 0;
+        this.ui.hideTip();
+        this.markTutorialSeen();
+      }
+    }
+  }
+
+  private vibrate(pattern: number | number[]) {
+    if (!this.save.vibration) return;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
+    } catch {
+      /* vibration indisponible */
+    }
   }
 
   setTouch(action: TouchAction, pressed: boolean) {
@@ -273,6 +362,18 @@ export class GameEngine {
         get touch() {
           return { ...engine.touch };
         },
+        get touchSteer() {
+          return engine.touchSteer;
+        },
+        get steer() {
+          return engine.input.steer;
+        },
+        get gamepad() {
+          return { ...engine.gamepadInput };
+        },
+        get tutorialStep() {
+          return engine.tutorialStep;
+        },
         get stars() {
           return engine.starsCollected;
         },
@@ -340,6 +441,12 @@ export class GameEngine {
           if (engine.state === 'COUNTDOWN') engine.state = 'PLAYING';
           if (engine.state === 'PLAYING' || engine.state === 'HITSTOP') engine.finishRun();
         },
+        pause() {
+          engine.pauseGame(false);
+        },
+        resume() {
+          engine.resumeGame();
+        },
       },
     };
     (window as unknown as { __tournee?: typeof api }).__tournee = api;
@@ -356,6 +463,7 @@ export class GameEngine {
     window.removeEventListener('contextmenu', this.onContext);
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('visibilitychange', this.onVisibility);
     this.audio.dispose();
     this.ui.dispose();
     this.vfx.dispose();
@@ -373,6 +481,16 @@ export class GameEngine {
     if (c === 'KeyM') {
       this.ui.setMuteIcon(this.toggleMute());
       return;
+    }
+    if (c === 'KeyP' || c === 'Escape') {
+      if (this.state === 'PAUSED') {
+        this.resumeGame();
+        return;
+      }
+      if (this.canPause()) {
+        this.pauseGame(false);
+        return;
+      }
     }
     if (this.state === 'TITLE_ORBIT') {
       if (c === 'Enter' || c === 'Space') this.startFromTitle();
@@ -407,7 +525,87 @@ export class GameEngine {
   private onBlur = () => {
     this.keys.clear();
     this.mouseHeld = [false, false, false];
+    this.touch = { left: false, right: false, throttle: false, brake: false, drift: false };
+    this.touchSteer = 0;
+    if (this.canPause()) this.pauseGame(true);
   };
+  private onVisibility = () => {
+    if (document.hidden && this.canPause()) this.pauseGame(true);
+  };
+
+  private canPause(): boolean {
+    return this.state === 'PLAYING' || this.state === 'HITSTOP';
+  }
+
+  private pauseGame(auto = false) {
+    if (!this.canPause()) return;
+    this.state = 'PAUSED';
+    this.keys.clear();
+    this.mouseHeld = [false, false, false];
+    this.touch = { left: false, right: false, throttle: false, brake: false, drift: false };
+    this.touchSteer = 0;
+    this.audio.setPaused(true);
+    this.audio.setGrind(false);
+    this.audio.setDrift(0, 0);
+    this.ui.showPause(auto);
+  }
+
+  private resumeGame() {
+    if (this.state !== 'PAUSED') return;
+    this.ui.hidePause();
+    this.audio.setPaused(false);
+    this.state = 'RESUMING';
+    this.resumeT = 0;
+    this.resumeStep = -1;
+  }
+
+  private updateResume(dt: number) {
+    this.resumeT += dt;
+    const step = Math.min(3, Math.floor(this.resumeT / 0.5));
+    if (step === this.resumeStep) return;
+    this.resumeStep = step;
+    if (step < 3) {
+      this.ui.setCountdown(String(3 - step));
+      this.audio.countdown(false);
+    } else {
+      this.ui.setCountdown('GO!');
+      this.audio.countdown(true);
+      this.goT = 0.6;
+      this.state = 'PLAYING';
+    }
+  }
+
+  private pollGamepad() {
+    let snap: GamepadSnapshot | null = null;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+        const pads = navigator.getGamepads();
+        if (pads) {
+          for (const p of pads) {
+            if (p && p.connected) {
+              snap = {
+                axes: Array.from(p.axes),
+                buttons: Array.from(p.buttons, (b) => ({ pressed: b.pressed, value: b.value })),
+              };
+              break;
+            }
+          }
+        }
+      }
+    } catch {
+      snap = null;
+    }
+    const next = mapGamepad(snap);
+    const prev = this.gamepadInput;
+    if (next.pause && !prev.pause) {
+      if (this.state === 'PAUSED') this.resumeGame();
+      else if (this.canPause()) this.pauseGame(false);
+    }
+    if (next.jump && !prev.jump && this.state === 'PLAYING') this.jumpQ = true;
+    if (next.gift && !prev.gift && this.state === 'PLAYING') this.giftQ = true;
+    if (next.snow && !prev.snow && this.state === 'PLAYING') this.snowQ = true;
+    this.gamepadInput = next;
+  }
   private onResize = () => {
     this.w = this.container.clientWidth || window.innerWidth;
     this.h = this.container.clientHeight || window.innerHeight;
@@ -421,10 +619,11 @@ export class GameEngine {
     const left = k.has('KeyA') || k.has('KeyQ') || k.has('ArrowLeft') || t.left;
     const right = k.has('KeyD') || k.has('ArrowRight') || t.right;
     const inp = this.input;
-    inp.steer = (right ? 1 : 0) - (left ? 1 : 0);
-    inp.throttle = k.has('KeyW') || k.has('KeyZ') || k.has('ArrowUp') || t.throttle;
-    inp.brake = k.has('KeyS') || k.has('ArrowDown') || t.brake;
-    inp.drift = k.has('ShiftLeft') || k.has('ShiftRight') || t.drift;
+    const pad = this.gamepadInput;
+    inp.steer = mergeSteer((right ? 1 : 0) - (left ? 1 : 0), this.touchSteer, pad.steer);
+    inp.throttle = k.has('KeyW') || k.has('KeyZ') || k.has('ArrowUp') || t.throttle || pad.throttle || this.save.autoAccel;
+    inp.brake = k.has('KeyS') || k.has('ArrowDown') || t.brake || pad.brake;
+    inp.drift = k.has('ShiftLeft') || k.has('ShiftRight') || t.drift || pad.drift;
     inp.jumpPressed = this.jumpQ;
     return inp;
   }
@@ -457,6 +656,10 @@ export class GameEngine {
   }
 
   private returnToTitle() {
+    this.ui.hidePause();
+    this.ui.hideTip();
+    this.tutorialStep = 0;
+    this.audio.setPaused(false);
     this.audio.stopMusic(0.4);
     this.audio.setFever(false);
     this.audio.setGrind(false);
@@ -472,6 +675,8 @@ export class GameEngine {
 
   private startFromTitle() {
     if (this.state !== 'TITLE_ORBIT') return;
+    this.ui.hidePause();
+    this.audio.setPaused(false);
     this.audio.setFever(false);
     this.audio.init();
     this.audio.setVolumes(this.save.musicVolume, this.save.sfxVolume);
@@ -482,6 +687,8 @@ export class GameEngine {
 
   private restart() {
     if (this.state === 'TITLE_ORBIT') return;
+    this.ui.hidePause();
+    this.audio.setPaused(false);
     this.audio.setFever(false);
     this.audio.init();
     this.audio.startMusic();
@@ -530,6 +737,12 @@ export class GameEngine {
     this.city.climax = 0;
     this.vfx.grapple(false);
     this.rescueT = 0;
+    this.touchSteer = 0;
+    this.resumeT = 0;
+    this.resumeStep = -1;
+    this.tutorialStep = 0;
+    this.tutorialT = 0;
+    this.ui.hideTip();
     this.audio.setFever(false);
     this.audio.setGrind(false);
   }
@@ -548,12 +761,16 @@ export class GameEngine {
     this.physics.giveBoost(12, 1.2);
     this.vfx.fovKick = 0.7;
     this.goT = 0.8;
+    this.startTutorial();
   }
 
   private finishRun() {
     if (this.state === 'TIME_OVER') return;
     this.state = 'TIME_OVER';
     this.overT = 0;
+    this.tutorialStep = 0;
+    this.ui.hideTip();
+    this.markTutorialSeen();
     this.audio.timeUp();
     this.ui.toast(this.mode === 'tempete' ? 'TOURNÉE TERMINÉE !' : 'TEMPS ÉCOULÉ !', 'big');
     this.audio.setGrind(false);
@@ -566,7 +783,11 @@ export class GameEngine {
     this.raf = requestAnimationFrame(this.frame);
     const real = Math.min(0.1, (now - this.lastNow) / 1000);
     this.lastNow = now;
-    this.time += real;
+    const wasHalted = this.state === 'PAUSED' || this.state === 'RESUMING';
+    if (!wasHalted) this.time += real;
+    this.pollGamepad();
+    if (this.state === 'RESUMING') this.updateResume(real);
+    const halted = this.state === 'PAUSED' || this.state === 'RESUMING';
 
     // slow-mo / hitstop
     let scale = 1;
@@ -586,7 +807,7 @@ export class GameEngine {
       if (this.hitT <= 0) this.state = 'PLAYING';
     }
     const frozen = this.state === 'HITSTOP';
-    const simDt = frozen ? 0 : real * scale;
+    const simDt = frozen || halted ? 0 : real * scale;
 
     if (this.state === 'COUNTDOWN') this.updateCountdown(real);
     else if (this.state === 'PLAYING' || this.state === 'TIME_OVER') {
@@ -607,7 +828,7 @@ export class GameEngine {
       this.overT += real;
       if (this.overT > 1.7 && !this.resultsShown) this.showResults();
     }
-    this.render(real, simDt, frozen);
+    this.render(halted ? 0 : real, simDt, frozen);
   };
   private resultsShown = false;
 
@@ -768,6 +989,7 @@ export class GameEngine {
         }
       }
     }
+    if (playing) this.updateTutorial(dt);
     this.ballistics.step(dt);
     for (const e of this.ballistics.events) this.handleBallisticEvent(e);
     this.ballistics.events.length = 0;
@@ -1011,6 +1233,7 @@ export class GameEngine {
         if (t >= 2) vfx.ring(s.x, s.y + 0.4, s.z, t === 3 ? 0xc46bff : 0xffa020, 14 + t * 4, 0.7);
         if (t === 3) {
           this.ui.toast('ULTRA-BOOST !', 'violet');
+          this.vibrate(20);
           vfx.stars(s.x, s.y + 1, s.z, 24, 12);
         } else this.ui.toast(t === 2 ? 'GROS BOOST !' : 'MINI-TURBO', t === 2 ? 'orange' : 'blue');
         break;
@@ -1035,6 +1258,7 @@ export class GameEngine {
         if (this.time - this.lastBump < 0.2) break;
         this.lastBump = this.time;
         this.audio.bump(n);
+        if (n > 4) this.vibrate(15);
         vfx.shake(Math.min(0.6, 0.1 + n * 0.03));
         vfx.puff(s.x, s.y + 0.8, s.z, 5, 0xdce9ff);
         if (n > 12 && e.obstacle?.kind !== 'chimney') {
@@ -1115,6 +1339,7 @@ export class GameEngine {
     this.city.rescueTarget(s.z, this.rescueTmp);
     this.physics.beginRescue(this.rescueTmp.x, this.rescueTmp.y, this.rescueTmp.z);
     this.audio.rescue();
+    this.vibrate(40);
     this.vfx.shake(0.3);
     this.audio.setGrind(false);
   }
@@ -1160,6 +1385,7 @@ export class GameEngine {
         vfx.puff(e.x, e.y, e.z, 6, 0xffffff);
         vfx.ring(e.x, e.y, e.z, vip ? 0xffd34d : 0xffffff, vip ? 10 : 6, 0.5);
         vfx.shake(vip ? 0.3 : 0.12);
+        this.vibrate(vip ? 30 : 12);
         if (vip) {
           vfx.santaPop(e.x, e.y, e.z);
           vfx.slowmo(0.12, 0.22);
@@ -1188,6 +1414,7 @@ export class GameEngine {
         this.ui.toast('LETTRE LIVRÉE +4 s', 'gold');
         this.audio.chime(Math.min(11, this.mult - 1), true);
         this.audio.plop();
+        this.vibrate(18);
         vfx.stars(e.x, e.y, e.z, 30, 12);
         vfx.firework(e.x, e.y + 1.0, e.z, [0xffd34d, 0xff5a8a, 0x70f0ff, 0xffffff]);
         vfx.ring(e.x, e.y, e.z, 0xffd34d, 10, 0.6);
@@ -1267,7 +1494,7 @@ export class GameEngine {
     const iy = lerp(s.py, s.y, a);
     const iz = lerp(s.pz, s.z, a);
     const boostFrac = clamp((s.speed - 30) / 34, 0, 1);
-    const throttle = this.state === 'PLAYING' && (this.keys.has('KeyW') || this.keys.has('KeyZ') || this.keys.has('ArrowUp') || this.touch.throttle);
+    const throttle = this.state === 'PLAYING' && (this.keys.has('KeyW') || this.keys.has('KeyZ') || this.keys.has('ArrowUp') || this.touch.throttle || this.gamepadInput.throttle || this.save.autoAccel);
 
     // palette jour/nuit : feerie chaleureuse en Mode Feerie et derniere tournee
     const feverVis = (this.city.fever = damp(this.city.fever, this.fever ? 1 : 0, 4, real));
@@ -1278,6 +1505,8 @@ export class GameEngine {
     // caméra
     if (this.state === 'TITLE_ORBIT') {
       vfx.orbit(real, s.x, s.y, s.z, this.time);
+    } else if (this.state === 'PAUSED' || this.state === 'RESUMING') {
+      /* camera figee pendant la pause et le decompte de reprise */
     } else if (frozen) {
       vfx.shakeOnly(real);
     } else {

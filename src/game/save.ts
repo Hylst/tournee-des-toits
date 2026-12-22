@@ -1,8 +1,10 @@
 import type { GameMode } from "./core";
 
 export const SAVE_KEY = "tournee-des-toits-v1";
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const MAX_TOP = 5;
+
+export type QualityLevel = "auto" | "low" | "medium" | "high";
 
 export interface SaveStats {
   runs: number;
@@ -19,7 +21,7 @@ export interface SaveStats {
 }
 
 export interface SaveData {
-  version: 2;
+  version: 3;
   best: number;
   muted: boolean;
   musicVolume: number;
@@ -30,11 +32,18 @@ export interface SaveData {
   top5: Record<GameMode, number[]>;
   stats: SaveStats;
   trophies: string[];
+  quality: QualityLevel;
+  steerAnalog: boolean;
+  autoAccel: boolean;
+  leftHanded: boolean;
+  vibration: boolean;
+  tutorialSeen: boolean;
 }
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const QUALITIES: readonly QualityLevel[] = ["auto", "low", "medium", "high"];
 
 function defaultStats(): SaveStats {
   return { runs: 0, delivered: 0, letters: 0, stars: 0, wishes: 0, tricks: 0, bestCombo: 0, distanceKm: 0, grinds: 0, rolls: 0, feverSeconds: 0 };
@@ -42,7 +51,7 @@ function defaultStats(): SaveStats {
 
 export function defaultSave(): SaveData {
   return {
-    version: 2,
+    version: 3,
     best: 0,
     muted: false,
     musicVolume: 1,
@@ -53,6 +62,12 @@ export function defaultSave(): SaveData {
     top5: { tournee: [], tempete: [], defi: [] },
     stats: defaultStats(),
     trophies: [],
+    quality: "auto",
+    steerAnalog: false,
+    autoAccel: false,
+    leftHanded: false,
+    vibration: false,
+    tutorialSeen: false,
   };
 }
 
@@ -71,6 +86,10 @@ function toFloat(v: unknown): number {
 function toVolume(v: unknown): number {
   if (typeof v !== "number" || !Number.isFinite(v)) return 1;
   return Math.min(1, Math.max(0, v));
+}
+
+function toQuality(v: unknown): QualityLevel {
+  return typeof v === "string" && (QUALITIES as readonly string[]).includes(v) ? (v as QualityLevel) : "auto";
 }
 
 function parseTop5(raw: unknown): Record<GameMode, number[]> {
@@ -130,15 +149,16 @@ export function parseSave(raw: string | null): SaveData {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return defaultSave();
+    const version = typeof parsed.version === "number" && Number.isFinite(parsed.version) ? parsed.version : 1;
     // migration v1 (ou ancienne sauvegarde sans version) : record et son seulement
-    if (parsed.version !== SAVE_VERSION) {
+    if (version < 2) {
       const base = defaultSave();
       base.best = toCount(parsed.best);
       base.muted = parsed.muted === true;
       return base;
     }
     return {
-      version: 2,
+      version: 3,
       best: toCount(parsed.best),
       muted: parsed.muted === true,
       musicVolume: toVolume(parsed.musicVolume),
@@ -149,6 +169,12 @@ export function parseSave(raw: string | null): SaveData {
       top5: parseTop5(parsed.top5),
       stats: parseStats(parsed.stats),
       trophies: parseTrophies(parsed.trophies),
+      quality: toQuality(parsed.quality),
+      steerAnalog: parsed.steerAnalog === true,
+      autoAccel: parsed.autoAccel === true,
+      leftHanded: parsed.leftHanded === true,
+      vibration: parsed.vibration === true,
+      tutorialSeen: parsed.tutorialSeen === true,
     };
   } catch {
     return defaultSave();

@@ -20,7 +20,9 @@ Un traîneau à réaction, des toits enneigés et 60 secondes pour livrer les ca
 - En cas de chute, le grappin magique ramène le traîneau sur le toit suivant : moins 4 secondes et combo remis à 1.
 - Le combo monte jusqu'à x12. À partir de x8, le mode Féerie double les points et accélère la musique.
 - Trois modes : Tournée 60 s, Tempête sans fin (trois grappins en réserve, chaque chute en consomme un, la troisième met fin à la tournée) et Défi du jour (même graine pour tout le monde chaque jour).
-- Le carnet de tournée regroupe trophées et statistiques cumulées, les réglages séparent le volume de la musique et celui des effets, et la sauvegarde locale v2 (migrée automatiquement depuis la v1) conserve les records, top 5 par mode, médailles et réglages.
+- Le carnet de tournée regroupe trophées et statistiques cumulées, les réglages séparent le volume de la musique et celui des effets et proposent le pilotage tactile par glissement, l'accélération automatique, le mode gaucher et la vibration (Android). La sauvegarde locale v3 (migrée automatiquement depuis la v1 et la v2) conserve les records, top 5 par mode, médailles et réglages.
+- La pause se déclenche avec P, Échap ou le bouton Pause, et automatiquement quand l'onglet perd le focus ou devient caché ; la reprise passe par un court décompte 3-2-1. Une première tournée affiche trois conseils contextuels non bloquants, réactivables depuis les réglages.
+- La manette est reconnue via la Gamepad API : stick gauche pour diriger, gâchette droite pour accélérer, gâchette gauche pour freiner, A saut, X cadeau, B boule de neige, LB/RB drift et Start pour la pause.
 
 ## Contrôles
 
@@ -34,7 +36,10 @@ Un traîneau à réaction, des toits enneigés et 60 secondes pour livrer les ca
 | Lancer un cadeau | E, clic gauche ou Entrée | Cadeau |
 | Lancer une boule de neige | F ou clic droit | Neige |
 | Couper le son | M ou bouton son | bouton Couper le son |
+| Pause | P, Échap ou bouton Pause | bouton Pause |
 | Relancer | R ou bouton Relancer | bouton Relancer |
+
+À la manette : stick gauche pour diriger, gâchette droite pour accélérer, gâchette gauche pour freiner, A sauter, X cadeau, B boule de neige, LB/RB drift, Start pour la pause. Sur mobile, les réglages permettent de remplacer les boutons gauche et droite par un pad de glissement analogique, d'activer l'accélération automatique et de passer en mode gaucher.
 
 Sur ordinateur, la souris déplace le réticule de visée libre quand la souris a bougé dans les 4 dernières secondes. Les commandes tactiles apparaissent sur petit écran ou pointeur grossier.
 
@@ -55,9 +60,10 @@ tournee-des-toits-game-development/
 │   ├── index.css            # HUD, écrans, commandes tactiles et mouvement réduit
 │   └── game/
 │       ├── core.ts          # Constantes, RNG déterministe, Pool, types du monde
+│       ├── controls.ts      # Mappage pur de la manette et fusion du braquage
 │       ├── gameplay.ts      # Logique pure : jauge de vœu, figures, climax, quartiers, modes
 │       ├── progression.ts   # Trophées, top 5 et statistiques cumulées
-│       ├── save.ts          # Sauvegarde version 2 (migration v1 automatique)
+│       ├── save.ts          # Sauvegarde version 3 (migrations v1 et v2 automatiques)
 │       ├── SleighPhysicsEngine.ts
 │       ├── BallisticsAndChimneys.ts
 │       ├── VerticalCityGenerator.ts
@@ -84,7 +90,7 @@ npm run build      # build single-file dans dist/
 npx playwright test  # nécessite Chromium (npx playwright install chromium)
 ```
 
-Le build final tient dans un seul fichier `dist/index.html` d'environ 992 Ko (269 Ko gzip), avec les quatre fichiers publics et les quatre MP3 de `audio/` (2,3 Mo) copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
+Le build final tient dans un seul fichier `dist/index.html` d'environ 1008 Ko (272 Ko gzip), avec les quatre fichiers publics et les quatre MP3 de `audio/` (2,3 Mo) copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
 
 ## Audio
 

@@ -1,5 +1,16 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 2.1.0
+
+### Contrôles et confort
+- ✅ Pause au clavier (P, Échap) et au bouton tactile Pause de 44 px, voile Pause avec Reprendre, Recommencer et Quitter vers le titre
+- ✅ Auto-pause sur perte de focus ou onglet caché, reprise avec décompte 3-2-1, musique atténuée et filtrée en pause
+- ✅ Manette Gamepad API : stick analogique avec zone morte, gâchettes, A/X/B, LB/RB drift, Start pause, croix directionnelle en secours
+- ✅ Options tactiles persistées : pilotage par glissement analogique, accélération automatique, mode gaucher, vibration Android (désactivée par défaut)
+- ✅ Première tournée guidée en trois conseils contextuels non bloquants, bouton Compris, réactivation depuis les réglages
+- ✅ Sauvegarde v3 migrée automatiquement depuis la v1 et la v2, valeurs bornées et testées
+- ✅ 56 tests Vitest et 14 E2E Playwright (pause, reprise, options, tutoriel, manette simulée)
+
 ## Version 2.0.1
 
 ### Consolidation

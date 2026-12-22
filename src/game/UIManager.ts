@@ -9,6 +9,7 @@ import type { UiSound } from './ProceduralAudioSynth';
 import type { SaveData } from './save';
 
 export type TouchAction = 'left' | 'right' | 'throttle' | 'brake' | 'drift' | 'jump' | 'gift' | 'snow';
+export type SettingKey = 'steerAnalog' | 'autoAccel' | 'leftHanded' | 'vibration';
 
 export interface RadarBlip {
   dx: number;
@@ -114,7 +115,10 @@ const TEMPLATE = /* html */ `
   <div class="hud-tr">
     <div class="lbl">CHEMINÉES</div>
     <div class="deliv"><span id="deliv">0</span><svg class="gift" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="12" fill="#ff3a5c"/><rect x="2" y="6" width="20" height="4" fill="#ff6a85"/><rect x="10.5" y="6" width="3" height="15" fill="#ffd34d"/><path d="M12 6 C 8 0, 3 3, 8 6 Z M12 6 C 16 0, 21 3, 16 6 Z" fill="#ffd34d"/></svg></div>
-    <button class="mute" id="muteBtn" type="button">COUPER LE SON <u>M</u></button>
+    <div class="hud-btns">
+      <button class="mute" id="muteBtn" type="button">COUPER LE SON <u>M</u></button>
+      <button class="pause-btn" id="pauseBtn" type="button">Pause</button>
+    </div>
   </div>
 
   <div class="hud-bl">
@@ -124,6 +128,7 @@ const TEMPLATE = /* html */ `
     <div class="ctl"><b>ESPACE</b> Saut</div>
     <div class="ctl"><b>CLIC G / E</b> Cadeau</div>
     <div class="ctl"><b>CLIC D / F</b> Boule de neige</div>
+    <div class="ctl"><b>P / ÉCHAP</b> Pause</div>
   </div>
 
   <div class="hud-bc">
@@ -154,6 +159,10 @@ const TEMPLATE = /* html */ `
       <button type="button" class="touch-btn wide" data-touch="brake" aria-label="Freiner">Freiner</button>
       <button type="button" class="touch-btn" data-touch="left" aria-label="Tourner à gauche"><span aria-hidden="true">◀</span></button>
       <button type="button" class="touch-btn" data-touch="right" aria-label="Tourner à droite"><span aria-hidden="true">▶</span></button>
+      <div class="touch-steer" id="touchSteer" role="group" aria-label="Piloter par glissement" hidden>
+        <span class="touch-steer-knob" id="touchSteerKnob" aria-hidden="true"></span>
+        <span class="touch-steer-label" aria-hidden="true">GLISSER</span>
+      </div>
     </div>
     <div class="touch-pad touch-pad-right" role="group" aria-label="Actions du traîneau">
       <button type="button" class="touch-btn small" data-touch="jump" aria-label="Sauter">Sauter</button>
@@ -187,6 +196,7 @@ const TEMPLATE = /* html */ `
       <div><b>SHIFT</b> drift (3 paliers) · tonneau en l'air</div>
       <div><b>ESPACE</b> saut · sautez sur les guirlandes pour le <b>GRIND</b></div>
       <div><b>CLIC G</b> / <b>E</b> cadeau · <b>CLIC D</b> / <b>F</b> boule de neige</div>
+      <div><b>P / ÉCHAP</b> pause · <b>MANETTE</b> compatible</div>
     </div>
     <div class="t-touch-hint">Commandes tactiles à l'écran : pilotez, accélérez, sautez, lancez cadeaux et boules de neige.</div>
     <div class="t-hint">Appuyez sur ENTRÉE ou ESPACE pour démarrer</div>
@@ -219,6 +229,24 @@ const TEMPLATE = /* html */ `
   </div>
 </div>
 
+<div class="screen pause" id="pauseScreen" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
+  <div class="pause-inner">
+    <div class="pause-kicker" id="pauseKicker">PARTIE SUSPENDUE</div>
+    <h2 id="pauseTitle">PAUSE</h2>
+    <div class="pause-actions">
+      <button class="btn-start" id="pauseResume" type="button"><span>Reprendre</span></button>
+      <button class="btn-secondary" id="pauseRestart" type="button">Recommencer</button>
+      <button class="btn-secondary" id="pauseMenu" type="button">Quitter vers le titre</button>
+    </div>
+    <p class="pause-note">La partie reprend après un court décompte.</p>
+  </div>
+</div>
+
+<div class="tutorial-tip" id="tutorialTip" hidden>
+  <span id="tutorialText"></span>
+  <button type="button" id="tutorialClose">Compris</button>
+</div>
+
 <div class="panel" id="carnetPanel" role="dialog" aria-modal="true" aria-labelledby="carnetTitle" hidden>
   <div class="panel-inner">
     <div class="panel-head">
@@ -243,7 +271,13 @@ const TEMPLATE = /* html */ `
     <input type="range" id="musicVol" min="0" max="100" step="5" value="100" aria-label="Volume de la musique" />
     <label class="slider-row" for="sfxVol">Effets <span id="sfxVolVal">100 %</span></label>
     <input type="range" id="sfxVol" min="0" max="100" step="5" value="100" aria-label="Volume des effets" />
-    <p class="panel-note">Le bouton M ou COUPER LE SON coupe tout immédiatement.</p>
+    <h3 class="panel-sub">COMMANDES</h3>
+    <label class="check-row" for="optSteerAnalog"><input type="checkbox" id="optSteerAnalog" /><span>Pilotage tactile par glissement</span></label>
+    <label class="check-row" for="optAutoAccel"><input type="checkbox" id="optAutoAccel" /><span>Accélération automatique</span></label>
+    <label class="check-row" for="optLeftHanded"><input type="checkbox" id="optLeftHanded" /><span>Mode gaucher</span></label>
+    <label class="check-row" for="optVibration"><input type="checkbox" id="optVibration" /><span>Vibration (Android)</span></label>
+    <button type="button" class="btn-secondary tip-replay" id="replayTipsBtn">Revoir les conseils</button>
+    <p class="panel-note">Le bouton M ou COUPER LE SON coupe tout immédiatement. La manette est reconnue automatiquement.</p>
   </div>
 </div>
 `;
@@ -306,6 +340,17 @@ export class UIManager {
   private resTrophies!: HTMLElement;
   private lastPanelOpener: HTMLElement | null = null;
   private mode: GameMode = 'tournee';
+  private wrap!: HTMLElement;
+  private pauseEl!: HTMLElement;
+  private pauseKicker!: HTMLElement;
+  private touchSteer!: HTMLElement;
+  private touchSteerKnob!: HTMLElement;
+  private optSteerAnalog!: HTMLInputElement;
+  private optAutoAccel!: HTMLInputElement;
+  private optLeftHanded!: HTMLInputElement;
+  private optVibration!: HTMLInputElement;
+  private tutorialTip!: HTMLElement;
+  private tutorialText!: HTMLElement;
 
   constructor(
     private root: HTMLElement,
@@ -317,6 +362,12 @@ export class UIManager {
       onVolume: (kind: 'music' | 'sfx', value: number) => void;
       onMute: () => boolean;
       onTouch: (action: TouchAction, pressed: boolean) => void;
+      onPause: () => void;
+      onResume: () => void;
+      onSetting: (key: SettingKey, value: boolean) => void;
+      onSteer: (value: number) => void;
+      onReplayTips: () => void;
+      onTipClose: () => void;
       onUi?: (kind: UiSound) => void;
     },
   ) {
@@ -324,6 +375,7 @@ export class UIManager {
     wrap.className = 'ui-root';
     wrap.innerHTML = TEMPLATE;
     root.appendChild(wrap);
+    this.wrap = wrap;
     this.hud = this.el('hud');
     this.timer = this.el('timer');
     this.score = this.el('score');
@@ -369,6 +421,16 @@ export class UIManager {
     this.resKicker = this.el('resKicker');
     this.resTrophies = this.el('resTrophies');
     this.modeButtons = Array.from(this.root.querySelectorAll<HTMLButtonElement>('.mode-btn'));
+    this.pauseEl = this.el('pauseScreen');
+    this.pauseKicker = this.el('pauseKicker');
+    this.touchSteer = this.el('touchSteer');
+    this.touchSteerKnob = this.el('touchSteerKnob');
+    this.optSteerAnalog = this.el('optSteerAnalog') as unknown as HTMLInputElement;
+    this.optAutoAccel = this.el('optAutoAccel') as unknown as HTMLInputElement;
+    this.optLeftHanded = this.el('optLeftHanded') as unknown as HTMLInputElement;
+    this.optVibration = this.el('optVibration') as unknown as HTMLInputElement;
+    this.tutorialTip = this.el('tutorialTip');
+    this.tutorialText = this.el('tutorialText');
 
     // pools DOM
     const mk = (parent: string, cls: string, n: number, arr: HTMLElement[], html = '') => {
@@ -424,6 +486,40 @@ export class UIManager {
       this.handlers.onUi?.('back');
       this.closePanels();
     });
+    this.el('pauseBtn').addEventListener('click', (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      this.handlers.onPause();
+    });
+    this.el('pauseResume').addEventListener('click', () => {
+      this.handlers.onUi?.('click');
+      this.handlers.onResume();
+    });
+    this.el('pauseRestart').addEventListener('click', () => {
+      this.handlers.onUi?.('confirm');
+      this.handlers.onRestart();
+    });
+    this.el('pauseMenu').addEventListener('click', () => {
+      this.handlers.onUi?.('back');
+      this.handlers.onMenu();
+    });
+    const bindOpt = (input: HTMLInputElement, key: SettingKey) => {
+      input.addEventListener('change', () => {
+        this.handlers.onUi?.('click');
+        this.handlers.onSetting(key, input.checked);
+      });
+    };
+    bindOpt(this.optSteerAnalog, 'steerAnalog');
+    bindOpt(this.optAutoAccel, 'autoAccel');
+    bindOpt(this.optLeftHanded, 'leftHanded');
+    bindOpt(this.optVibration, 'vibration');
+    this.el('replayTipsBtn').addEventListener('click', () => {
+      this.handlers.onUi?.('click');
+      this.handlers.onReplayTips();
+    });
+    this.el('tutorialClose').addEventListener('click', () => {
+      this.handlers.onUi?.('back');
+      this.handlers.onTipClose();
+    });
     this.musicSlider.addEventListener('input', () => {
       const v = Math.max(0, Math.min(100, Number(this.musicSlider.value) || 0));
       this.musicVal.textContent = `${v} %`;
@@ -474,6 +570,51 @@ export class UIManager {
       btn.addEventListener('lostpointercapture', release);
       btn.addEventListener('contextmenu', (e) => e.preventDefault());
     }
+
+    // Pilotage tactile analogique par glissement horizontal.
+    let steerActive = false;
+    const updateSteer = (clientX: number) => {
+      const rect = this.touchSteer.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      let raw = ((clientX - rect.left) / rect.width) * 2 - 1;
+      raw = Math.max(-1, Math.min(1, raw));
+      const dead = 0.12;
+      const value = Math.abs(raw) <= dead ? 0 : Math.sign(raw) * ((Math.abs(raw) - dead) / (1 - dead));
+      const travel = Math.max(8, rect.width / 2 - 18);
+      this.touchSteerKnob.style.transform = `translate(-50%, -50%) translateX(${(value * travel).toFixed(1)}px)`;
+      this.handlers.onSteer(value);
+    };
+    const endSteer = () => {
+      if (!steerActive) return;
+      steerActive = false;
+      this.touchSteer.classList.remove('active');
+      this.touchSteerKnob.style.transform = 'translate(-50%, -50%)';
+      this.handlers.onSteer(0);
+    };
+    this.touchSteer.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      steerActive = true;
+      this.touchSteer.classList.add('active');
+      try {
+        this.touchSteer.setPointerCapture(e.pointerId);
+      } catch {
+        /* pointeur synthetique sans capture */
+      }
+      updateSteer(e.clientX);
+    });
+    this.touchSteer.addEventListener('pointermove', (e) => {
+      if (!steerActive) return;
+      e.preventDefault();
+      updateSteer(e.clientX);
+    });
+    this.touchSteer.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      endSteer();
+    });
+    this.touchSteer.addEventListener('pointercancel', endSteer);
+    this.touchSteer.addEventListener('lostpointercapture', endSteer);
+    this.touchSteer.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   dispose() {
@@ -491,6 +632,47 @@ export class UIManager {
 
   isPanelOpen(): boolean {
     return !this.carnetPanel.hidden || !this.settingsPanel.hidden;
+  }
+
+  /** Applique les options persistees aux controles et a la mise en page. */
+  applySettings(save: SaveData) {
+    this.optSteerAnalog.checked = save.steerAnalog;
+    this.optAutoAccel.checked = save.autoAccel;
+    this.optLeftHanded.checked = save.leftHanded;
+    this.optVibration.checked = save.vibration;
+    this.wrap.classList.toggle('left-handed', save.leftHanded);
+    for (const btn of Array.from(this.root.querySelectorAll<HTMLElement>('[data-touch="left"], [data-touch="right"]'))) {
+      btn.hidden = save.steerAnalog;
+    }
+    this.touchSteer.hidden = !save.steerAnalog;
+    if (!save.steerAnalog) {
+      this.touchSteer.classList.remove('active');
+      this.touchSteerKnob.style.transform = 'translate(-50%, -50%)';
+    }
+  }
+
+  showPause(auto = false) {
+    this.pauseKicker.textContent = auto ? 'PAUSE AUTOMATIQUE' : 'PARTIE SUSPENDUE';
+    this.pauseEl.hidden = false;
+    this.hud.setAttribute('inert', '');
+    (this.el('pauseResume') as HTMLElement).focus();
+  }
+
+  hidePause() {
+    if (this.pauseEl.hidden) return;
+    this.pauseEl.hidden = true;
+    this.hud.removeAttribute('inert');
+    const active = document.activeElement as HTMLElement | null;
+    if (active && this.pauseEl.contains(active)) active.blur();
+  }
+
+  showTip(text: string) {
+    this.tutorialText.textContent = text;
+    this.tutorialTip.hidden = false;
+  }
+
+  hideTip() {
+    this.tutorialTip.hidden = true;
   }
 
   private openPanel(panel: HTMLElement, opener: HTMLElement) {
@@ -594,6 +776,7 @@ export class UIManager {
     this.sfxSlider.value = String(sv);
     this.musicVal.textContent = `${mv} %`;
     this.sfxVal.textContent = `${sv} %`;
+    this.applySettings(state.save);
   }
 
   /** Volume courant du mode (pour le debug). */
@@ -614,6 +797,8 @@ export class UIManager {
   // ------------------------------------------------------------- écrans
   showTitle() {
     this.closePanels();
+    this.hidePause();
+    this.hideTip();
     this.titleEl.style.display = 'flex';
     this.resultsEl.style.display = 'none';
     this.hud.style.display = 'none';
@@ -633,6 +818,7 @@ export class UIManager {
     this.toast(text, 'big');
   }
   showResults(r: ResultStats, rank: { index: number; name: string }) {
+    this.hidePause();
     this.resKicker.textContent = r.mode === 'tempete' ? 'TEMPÊTE TERMINÉE' : r.mode === 'defi' ? 'DÉFI DU JOUR TERMINÉ' : 'TOURNÉE TERMINÉE';
     this.el('resRank').textContent = rank.name;
     this.el('resScore').textContent = Math.round(r.score).toLocaleString('fr-FR');
