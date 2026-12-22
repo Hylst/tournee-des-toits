@@ -101,13 +101,13 @@ const TEMPLATE = /* html */ `
   <div class="hud-tl">
     <div class="lbl">SCORE</div>
     <div class="score" id="score">0</div>
-    <div class="combo" id="combo">
-      <span class="combo-t">COMBO</span><span class="combo-n" id="comboN">x1</span>
-      <div class="combo-bar"><i id="comboBar"></i></div>
-    </div>
     <div class="wish" id="wishBox">
       <span class="wish-ico" aria-hidden="true">★</span><span class="wish-t">VOEU</span><span class="wish-n" id="wishN">0/10</span>
       <div class="wish-bar"><i id="wishBar"></i></div>
+    </div>
+    <div class="combo" id="combo">
+      <span class="combo-t">COMBO</span><span class="combo-n" id="comboN">x1</span>
+      <div class="combo-bar"><i id="comboBar"></i></div>
     </div>
   </div>
 
@@ -496,6 +496,7 @@ export class UIManager {
   private openPanel(panel: HTMLElement, opener: HTMLElement) {
     this.closePanels();
     this.lastPanelOpener = opener;
+    this.titleEl.setAttribute('inert', '');
     panel.hidden = false;
     const close = panel.querySelector('.panel-close') as HTMLElement | null;
     close?.focus();
@@ -505,6 +506,7 @@ export class UIManager {
     const wasOpen = this.isPanelOpen();
     this.carnetPanel.hidden = true;
     this.settingsPanel.hidden = true;
+    this.titleEl.removeAttribute('inert');
     if (wasOpen) this.lastPanelOpener?.focus();
   }
 

@@ -259,24 +259,43 @@ test("modes, tempete, defi du jour, carnet et reglages", async ({ page }) => {
   await page.goto("./?debug");
 
   // carnet de tournee : trophees listes, fermeture par Echap
+  const touchStyles = await page.evaluate(() => ({
+    title: getComputedStyle(document.querySelector(".title-inner") as HTMLElement).touchAction,
+    panel: getComputedStyle(document.querySelector("#carnetPanel .panel-inner") as HTMLElement).touchAction,
+    results: getComputedStyle(document.querySelector("#results .res-inner") as HTMLElement).touchAction,
+  }));
+  expect(touchStyles).toEqual({ title: "pan-y", panel: "pan-y", results: "pan-y" });
   await page.getByRole("button", { name: "CARNET DE TOURNÉE" }).click();
   await expect(page.locator("#carnetPanel")).toBeVisible();
+  await expect(page.locator("#title")).toHaveAttribute("inert", "");
   await expect(page.locator("#carnetTitle")).toHaveText("CARNET DE TOURNÉE");
   expect(await page.locator("#trophyList li").count()).toBeGreaterThanOrEqual(12);
   await expect(page.locator("#trophyList li.unlocked")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("#carnetPanel")).toBeHidden();
+  await expect(page.locator("#title")).not.toHaveAttribute("inert", "");
 
   // reglages : volume musique 40 %, persiste en sauvegarde v2
   await page.getByRole("button", { name: "RÉGLAGES" }).click();
   await expect(page.locator("#settingsPanel")).toBeVisible();
+  for (const selector of ["#musicVol", "#sfxVol"]) {
+    const box = await page.locator(selector).boundingBox();
+    expect(box?.height ?? 0, `${selector} hauteur`).toBeGreaterThanOrEqual(44);
+  }
   await page.locator("#musicVol").evaluate((el) => {
     const input = el as HTMLInputElement;
     input.value = "40";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  await page.locator("#sfxVol").evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.value = "50";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   await expect(page.locator("#musicVolVal")).toHaveText("40 %");
+  await expect(page.locator("#sfxVolVal")).toHaveText("50 %");
   await expect.poll(async () => (await debugState(page)).save.musicVolume).toBeCloseTo(0.4, 3);
+  await expect.poll(async () => (await debugState(page)).save.sfxVolume).toBeCloseTo(0.5, 3);
   await page.getByRole("button", { name: "Fermer les réglages" }).click();
   await expect(page.locator("#settingsPanel")).toBeHidden();
 
@@ -345,12 +364,74 @@ test("modes, tempete, defi du jour, carnet et reglages", async ({ page }) => {
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("tournee-des-toits-v1") ?? "{}"));
   expect(stored).toMatchObject({ version: 2 });
   expect(stored.musicVolume).toBeCloseTo(0.4, 3);
+  expect(stored.sfxVolume).toBeCloseTo(0.5, 3);
   await page.getByRole("button", { name: "CARNET DE TOURNÉE" }).click();
   await expect(page.locator("#carnetPanel")).toBeVisible();
   await expect(page.locator("#trophyList li.unlocked")).toHaveCount(1);
   await expect(page.locator("#trophyList li.unlocked")).toContainText("Défi relevé");
   expect(tracker.errors).toEqual([]);
   expect(tracker.external).toEqual([]);
+});
+
+test("HUD mobile sans chevauchement en Tempete", async ({ browser }) => {
+  for (const vp of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 844, height: 390 },
+  ]) {
+    const context = await browser.newContext({
+      baseURL: test.info().project.use.baseURL,
+      viewport: vp,
+      hasTouch: true,
+      isMobile: true,
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+    const tracker = await trackErrors(page);
+    await page.goto("./?debug");
+    await page.getByRole("button", { name: "TEMPÊTE", exact: true }).tap();
+    await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).tap();
+    await waitForPlaying(page);
+    const overlaps = await page.evaluate(() => {
+      type Box = { l: number; t: number; r: number; b: number };
+      const rect = (sel: string): Box | null => {
+        const el = document.querySelector(sel) as HTMLElement | null;
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { l: r.left, t: r.top, r: r.right, b: r.bottom };
+      };
+      const hit = (a: Box | null, b: Box | null) => !!a && !!b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
+      const items: Record<string, Box | null> = {
+        wish: rect("#wishBox"),
+        grappins: rect("#grappins"),
+        mute: rect("#muteBtn"),
+        fever: rect("#feverBanner"),
+        climax: rect("#climaxBanner"),
+        timerLabel: rect("#timerLabel"),
+        radar: rect("#radar"),
+      };
+      const pairs: [string, string][] = [
+        ["wish", "mute"],
+        ["wish", "grappins"],
+        ["wish", "fever"],
+        ["wish", "climax"],
+        ["grappins", "mute"],
+        ["grappins", "fever"],
+        ["grappins", "climax"],
+        ["timerLabel", "fever"],
+        ["timerLabel", "climax"],
+        ["mute", "fever"],
+        ["mute", "climax"],
+        ["radar", "fever"],
+        ["radar", "climax"],
+      ];
+      return pairs.filter(([a, b]) => hit(items[a], items[b])).map(([a, b]) => `${a}/${b}`);
+    });
+    expect(overlaps, `${vp.width}x${vp.height}`).toEqual([]);
+    expect(tracker.errors).toEqual([]);
+    expect(tracker.external).toEqual([]);
+    await context.close();
+  }
 });
 
 test("sauvegarde v1 migree en v2 au chargement", async ({ page }) => {

@@ -26,7 +26,7 @@ Le jeu se joue au clavier et à la souris sur ordinateur, et avec des commandes 
 
 ## Transparence
 
-Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio.
+Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio. Jeu disponible en Tournée 60 s, Tempête sans fin et Défi du jour, avec carnet de tournée et sauvegarde locale v2.
 
 ## Contact
 

@@ -1,5 +1,11 @@
 # Changelog de La Tournée des Toits
 
+## 2.0.1 (22/12/2026)
+
+- Correctif de consolidation : HUD mobile sans chevauchement (jauge de vœu déplacée sous le score, grappins compacts, bannières repositionnées en portrait), panneaux défilables au doigt, titre inerte sous un panneau, curseurs de volume de 44 px.
+- Shaders GLSL normalisés, métadonnées SEO des trois modes, documentation source alignée, test E2E du HUD mobile en Tempête et des volumes musique et effets.
+- 50 tests Vitest et 12 E2E Playwright.
+
 ## 2.0.0 (22/12/2026)
 
 - Trois modes : Tournée 60 s, Tempête sans fin avec trois grappins et chrono croissant, Défi du jour à graine datée.

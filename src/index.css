@@ -111,7 +111,7 @@ body,
   letter-spacing: 0.55em;
   color: #ffd34d;
   text-shadow: 0 0 8px #ffa000;
-  margin-top: -4px;
+  margin-top: 0;
 }
 .timepops {
   position: relative;
@@ -209,7 +209,8 @@ body,
 }
 .wish {
   margin-top: 8px;
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 6px;
   padding: 5px 12px 10px 10px;
@@ -715,6 +716,7 @@ body,
   padding: 20px;
   max-height: 100vh;
   overflow-y: auto;
+  touch-action: pan-y;
 }
 .t-kicker {
   letter-spacing: 0.5em;
@@ -927,6 +929,7 @@ body,
   background: rgba(4, 8, 18, 0.8);
   backdrop-filter: blur(4px);
   pointer-events: auto;
+  touch-action: pan-y;
 }
 .panel[hidden] {
   display: none;
@@ -935,6 +938,7 @@ body,
   width: min(92vw, 680px);
   max-height: 88vh;
   overflow-y: auto;
+  touch-action: pan-y;
   padding: 20px 22px;
   background: linear-gradient(160deg, rgba(10, 18, 48, 0.97), rgba(34, 10, 54, 0.97));
   border: 3px solid #ffd34d;
@@ -1051,7 +1055,7 @@ body,
 .panel input[type="range"] {
   width: 100%;
   accent-color: #ffd34d;
-  height: 28px;
+  height: 44px;
 }
 .panel-note {
   font-size: 11px;
@@ -1177,7 +1181,7 @@ body,
     top: 4px;
   }
   .timer {
-    font-size: clamp(42px, 12vw, 76px);
+    font-size: clamp(36px, 11vw, 76px);
   }
   .timer-label {
     font-size: 10px;
@@ -1225,11 +1229,11 @@ body,
     letter-spacing: 0.18em;
   }
   .fever {
-    top: 96px;
+    top: 104px;
     font-size: clamp(14px, 4vw, 22px);
   }
   .climax {
-    top: 126px;
+    top: 136px;
     font-size: clamp(14px, 4vw, 22px);
   }
   .wish {
@@ -1307,7 +1311,10 @@ body,
     font-size: 12px;
   }
   .grappins {
-    font-size: 11px;
+    font-size: 10px;
+    line-height: 1.1;
+    letter-spacing: 0.12em;
+    margin-top: 0;
   }
   .panel-inner {
     padding: 14px;
@@ -1348,6 +1355,15 @@ body,
   }
 }
 
+@media (max-width: 640px) and (orientation: portrait) {
+  .fever {
+    top: 196px;
+  }
+  .climax {
+    top: 228px;
+  }
+}
+
 @media (max-width: 900px) and (max-height: 480px) {
   .t-main span {
     font-size: clamp(26px, 9vh, 64px);
@@ -1384,6 +1400,7 @@ body,
   max-width: min(92vw, 740px);
   max-height: 94vh;
   overflow-y: auto;
+  touch-action: pan-y;
 }
 .res-kicker {
   letter-spacing: 0.5em;

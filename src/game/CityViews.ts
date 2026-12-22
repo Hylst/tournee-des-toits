@@ -54,7 +54,7 @@ void main(){
     float tw = 0.88 + 0.12 * sin(uTime * 1.5 + r * 60.0);
     vec3 winCol = mix(uWinA, uWinB, h21(id + 4.7)) * (0.75 + 0.5 * r) * tw;
     col = mix(wall, mix(wallBase * 0.5, winCol, lit), win);
-    col += vec3(0.8, 0.5, 0.2) * 0.09 * smoothstep(-30.0, -56.0, vW.y);
+    col += vec3(0.8, 0.5, 0.2) * 0.09 * (1.0 - smoothstep(-56.0, -30.0, vW.y));
   }
   float d = length(vW - cameraPosition);
   float fogF = 1.0 - exp(-uFogD * uFogD * d * d);
@@ -83,8 +83,8 @@ const GARLAND_FRAG = /* glsl */ `
 varying vec3 vC;
 void main(){
   float d = length(gl_PointCoord - 0.5);
-  float glow = smoothstep(0.5, 0.0, d);
-  float core = smoothstep(0.16, 0.0, d);
+  float glow = (1.0 - smoothstep(0.0, 0.5, d));
+  float core = (1.0 - smoothstep(0.0, 0.16, d));
   vec3 col = vC * glow * glow * 1.4 + vec3(1.0) * core * 0.7;
   gl_FragColor = vec4(col, glow);
 }`;

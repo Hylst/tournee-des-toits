@@ -28,9 +28,9 @@ void main(){
   float a;
   if (vShape > 0.5) {
     float cross = max(0.0, 1.0 - abs(p.x) * abs(p.y) * 38.0);
-    a = cross * smoothstep(0.5, 0.0, d) + smoothstep(0.16, 0.0, d);
+    a = cross * (1.0 - smoothstep(0.0, 0.5, d)) + (1.0 - smoothstep(0.0, 0.16, d));
   } else {
-    a = smoothstep(0.5, 0.05, d);
+    a = (1.0 - smoothstep(0.05, 0.5, d));
   }
   float al = vColor.a * a;
   if (al < 0.01) discard;

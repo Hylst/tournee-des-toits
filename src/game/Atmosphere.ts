@@ -29,10 +29,10 @@ void main(){
   vec3 id = floor(q);
   float r = h31(id);
   float dd = length(fract(q) - 0.5);
-  float star = step(0.986, r) * smoothstep(0.32, 0.0, dd) * (0.6 + 0.4 * sin(uTime * 2.0 + r * 100.0));
+  float star = step(0.986, r) * (1.0 - smoothstep(0.0, 0.32, dd)) * (0.6 + 0.4 * sin(uTime * 2.0 + r * 100.0));
   col += mix(vec3(0.8, 0.9, 1.0), vec3(1.0, 0.9, 0.72), uFever) * star * smoothstep(0.04, 0.3, d.y);
   // aurores boreales : rideaux verts et violets
-  float auMask = smoothstep(0.10, 0.34, d.y) * smoothstep(0.98, 0.42, d.y);
+  float auMask = smoothstep(0.10, 0.34, d.y) * (1.0 - smoothstep(0.42, 0.98, d.y));
   float w1 = sin(d.x * 5.0 + sin(d.z * 4.0 + uTime * 0.22) * 1.7 + uTime * 0.14);
   float w2 = sin(d.x * 9.5 - d.z * 3.2 + uTime * 0.19 + 1.3);
   float curtain = pow(clamp(0.5 + 0.5 * w1, 0.0, 1.0), 2.4);
@@ -42,10 +42,10 @@ void main(){
   col += vec3(1.0, 0.55, 0.25) * auMask * curtain * uFever * 0.25;
   // etoile filante periodique
   float stT = mod(uTime, 7.0);
-  float shoot = smoothstep(0.0, 0.12, stT) * smoothstep(1.1, 0.25, stT);
+  float shoot = smoothstep(0.0, 0.12, stT) * (1.0 - smoothstep(0.25, 1.1, stT));
   vec3 sd = normalize(vec3(-0.55 + stT * 0.18, 0.62 - stT * 0.05, -0.72));
   float sd2 = length(d - sd);
-  col += vec3(1.0, 0.93, 0.78) * shoot * smoothstep(0.035, 0.0, sd2) * 1.6;
+  col += vec3(1.0, 0.93, 0.78) * shoot * (1.0 - smoothstep(0.0, 0.035, sd2)) * 1.6;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -68,18 +68,18 @@ void main(){
   float dz = abs(mod(p.y + uPitch * 0.5, uPitch) - uPitch * 0.5);
   float avenue = 1.0 - smoothstep(10.0, 11.0, dz);
   col = mix(col, vec3(0.075, 0.095, 0.15), avenue);
-  float edge = smoothstep(1.4, 0.0, abs(dz - 11.5));
+  float edge = (1.0 - smoothstep(0.0, 1.4, abs(dz - 11.5)));
   col += vec3(1.0, 0.7, 0.35) * edge * 0.5;
   float dash = step(0.5, fract(p.x / 6.0)) * (1.0 - smoothstep(0.25, 0.45, dz));
   col += vec3(0.9, 0.8, 0.5) * dash * 0.3 * avenue;
   float dx = abs(mod(p.x + 45.0, 90.0) - 45.0);
   float st = 1.0 - smoothstep(5.0, 6.0, dx);
   col = mix(col, vec3(0.07, 0.09, 0.14), st * (1.0 - avenue));
-  col += vec3(1.0, 0.7, 0.35) * smoothstep(1.2, 0.0, abs(dx - 6.6)) * 0.35 * (1.0 - avenue);
+  col += vec3(1.0, 0.7, 0.35) * (1.0 - smoothstep(0.0, 1.2, abs(dx - 6.6))) * 0.35 * (1.0 - avenue);
   vec2 cell = floor(p / 14.0);
   float r = h21(cell);
   vec2 f = fract(p / 14.0) - 0.5;
-  float dotL = step(0.8, r) * smoothstep(0.2, 0.0, length(f));
+  float dotL = step(0.8, r) * (1.0 - smoothstep(0.0, 0.2, length(f)));
   col += vec3(1.0, 0.78, 0.45) * dotL * 0.9;
   col += vec3(0.05, 0.07, 0.12) * (0.5 + 0.5 * h21(floor(p / 3.0)));
   float d = length(vW - cameraPosition);
@@ -171,7 +171,7 @@ export function buildEnvironmentMap(renderer: THREE.WebGLRenderer): THREE.Textur
         void main(){
           float h = normalize(vDir).y;
           vec3 c = mix(vec3(0.35, 0.55, 0.95), vec3(0.04, 0.08, 0.22), smoothstep(-0.1, 0.8, h));
-          c = mix(c, vec3(0.02, 0.03, 0.08), smoothstep(0.0, -0.8, h));
+          c = mix(c, vec3(0.02, 0.03, 0.08), (1.0 - smoothstep(-0.8, 0.0, h)));
           gl_FragColor = vec4(c, 1.0);
         }`,
     }),

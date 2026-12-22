@@ -1,5 +1,12 @@
 # TODO de La Tournée des Toits
 
+## Consolidation 2.0.1 (22/12/2026)
+
+- [x] HUD mobile sans chevauchement en Tournee et Tempete (voeu, grappins, mute, bannieres, radar) verifie en 390 x 844, 320 x 568 et 844 x 390.
+- [x] Panneaux defilables au doigt, titre inerte sous un panneau, curseurs de volume a 44 px.
+- [x] Shaders GLSL sans smoothstep inverse, metadonnees SEO des trois modes, docs source alignees.
+- [x] Test Playwright dedie au HUD mobile et aux volumes musique et effets.
+
 ## Modes et progression 2.0.0 (22/12/2026)
 
 - [x] Mode Tempête sans fin : chrono croissant, difficulté croissante, trois grappins, fin à la troisième chute, record dédié.

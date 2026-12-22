@@ -84,7 +84,7 @@ npm run build      # build single-file dans dist/
 npx playwright test  # nécessite Chromium (npx playwright install chromium)
 ```
 
-Le build final tient dans un seul fichier `dist/index.html` d'environ 943 Ko (255 Ko gzip), avec les quatre fichiers publics et les quatre MP3 de `audio/` (2,3 Mo) copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
+Le build final tient dans un seul fichier `dist/index.html` d'environ 992 Ko (269 Ko gzip), avec les quatre fichiers publics et les quatre MP3 de `audio/` (2,3 Mo) copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
 
 ## Audio
 

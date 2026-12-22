@@ -1,5 +1,15 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 2.0.1
+
+### Consolidation
+- ✅ HUD mobile sans chevauchement : jauge de vœu sous le score, ligne GRAPPINS compacte en Tempête, bannières Féerie et Dernière Tournée repositionnées en portrait
+- ✅ Panneaux Carnet, Réglages et écrans défilables au doigt (`touch-action: pan-y`), titre inerte quand un panneau est ouvert
+- ✅ Curseurs de volume de 44 px de hauteur, noms accessibles et test E2E de non-chevauchement du HUD en 390 x 844, 320 x 568 et 844 x 390
+- ✅ Shaders GLSL normalisés (smoothstep sans bornes inversées), métadonnées SEO mises à jour pour les trois modes
+- ✅ Documentation source alignée (README, structure, about, changelog) et test Playwright des volumes musique et effets
+- ✅ 50 tests Vitest et 12 E2E Playwright
+
 ## Version 2.0.0
 
 ### Modes, progression et confort
@@ -79,4 +89,4 @@
 - ✅ Tests Playwright : clavier, tactile 390 x 844, 320 x 568, paysage 844 x 390, audio local et mute, fin de tournée et sauvegarde abîmée
 - ✅ Audit axe-core sur l'accueil, la partie et le bilan en bureau et sur mobile
 - ✅ CI GitHub Actions : typecheck, Vitest, build, Playwright
-- ✅ Build single-file minifié Terser d'environ 943 Ko (255 Ko gzip) et 4 MP3 locaux (2,3 Mo)
+- ✅ Build single-file minifié Terser d'environ 928 Ko (251 Ko gzip) et 4 MP3 locaux (2,3 Mo)
