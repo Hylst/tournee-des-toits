@@ -43,6 +43,7 @@ tournee-des-toits-game-development/
 ├── playwright.config.ts
 ├── vitest.config.mts
 ├── public/                  # favicon, icône Apple, icon.webp, og-image.png
+│   └── audio/               # 4 MP3 locaux : nuit-polaire, mode-feerie, ambiance-hiver, fanfare-victoire
 ├── src/
 │   ├── App.tsx              # Monte le moteur et le repli WebGL
 │   ├── main.tsx
@@ -60,7 +61,8 @@ tournee-des-toits-game-development/
 │       ├── ProceduralAudioSynth.ts
 │       ├── UIManager.ts
 │       └── GameEngine.ts
-├── e2e/                     # Tests Playwright (jeu, tactile, accessibilité axe-core)
+├── e2e/                     # Tests Playwright (jeu, tactile, audio, accessibilité axe-core)
+├── AUDIO-PROVENANCE.md      # Prompts, graines, licence et traitement des MP3
 └── .github/workflows/ci.yml
 ```
 
@@ -75,8 +77,18 @@ npm run build      # build single-file dans dist/
 npx playwright test  # nécessite Chromium (npx playwright install chromium)
 ```
 
-Le build final tient dans un seul fichier `dist/index.html` d'environ 928 Ko (251 Ko gzip), avec les quatre fichiers publics copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
+Le build final tient dans un seul fichier `dist/index.html` d'environ 943 Ko (255 Ko gzip), avec les quatre fichiers publics et les quatre MP3 de `audio/` (2,3 Mo) copiés à côté. Aucune requête externe au runtime, aucune police distante, aucun service worker.
+
+## Audio
+
+- **Nuit polaire** : thème principal synthwave de Noël à 124 BPM, boucle de 62 s.
+- **Mode Féerie** : variante haute énergie à 156 BPM, boucle de 54 s, basculée en fondu croisé quand le combo atteint x8.
+- **Ambiance d'hiver** : vent polaire, rumeur de ville et grelots lointains, boucle de 30 s, présente sur le titre, en jeu et au bilan.
+- **Fanfare de victoire** : jingle de fin de tournée de 5,95 s joué à l'ouverture du bilan.
+- **Effets et moteur** : turbine à quatre couches, glace, grind, cadeaux, boules de neige, cheminées en feu, boosts, tonneaux, grappin, compte à rebours et alertes, enrichis d'une réverbération à convolution procédurale et d'un compresseur maître.
+- **Repli** : si un MP3 manque ou ne se décode pas, une musique synthwave synthétisée en Web Audio prend le relais sans erreur.
+- **Provenance** : quatre MP3 générés localement avec Stable Audio 3 (Stability AI Community License), détails dans `AUDIO-PROVENANCE.md`.
 
 ## Crédits
 
-Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et sons générés par IA. Code sous licence AGPL-3.0-or-later.
+Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio. Code sous licence AGPL-3.0-or-later.

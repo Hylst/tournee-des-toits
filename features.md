@@ -1,6 +1,6 @@
 # Fonctionnalités de La Tournée des Toits
 
-## Version 1.0.0
+## Version 1.1.0
 
 ### Boucle de jeu
 - ✅ Partie de 60 secondes avec compte à rebours 3, 2, 1, GO
@@ -27,8 +27,14 @@
 - ✅ Repli WebGL avec message lisible
 
 ### Audio et rendu
-- ✅ Moteur, crissement de glace, grind, effets de livraison, clochettes harmoniques et musique de Noël synthétisés en Web Audio
-- ✅ Musique accélérée en mode Féerie, coupure du son au choix
+- ✅ Musique principale Nuit polaire (synthwave de Noël 124 BPM, boucle 62 s) et variante Mode Féerie (156 BPM, boucle 54 s) générées localement avec Stable Audio 3
+- ✅ Ambiance d'hiver en boucle (vent, ville, grelots lointains) et fanfare de victoire locale
+- ✅ Bascule en fondu croisé entre les deux thèmes au mode Féerie, fondu de sortie à la fin de la tournée
+- ✅ Repli automatique sur une musique synthwave synthétisée en Web Audio si un MP3 manque ou ne se décode pas
+- ✅ Moteur à quatre couches (graves, sous, sifflement, souffle), glace à deux couches, grind métallique et vent procédural
+- ✅ Effets enrichis : livraison, cheminées en feu, boules de neige, boost, tonneau, grappin, compte à rebours, alerte de chrono et sons d'interface
+- ✅ Réverbération à convolution procédurale, bus séparés, compresseur limiteur maître et stéréo
+- ✅ Coupure du son au choix, réglage conservé dans la sauvegarde
 - ✅ Caméra spring-damper, FOV dynamique, speed lines, hitstop, ralenti VIP, particules poolées
 - ✅ Mouvement réduit : secousses et speed lines désactivés, animations CSS neutralisées
 
@@ -36,7 +42,7 @@
 - ✅ SEO complet : description, mots-clés, Open Graph, Twitter, canonical, favicon, icône Apple et `icon.webp`
 - ✅ Aucune requête externe au runtime, aucune police distante
 - ✅ Tests Vitest : sauvegarde, RNG, Pool, toits inclinés, balistique, guirlandes, rangs
-- ✅ Tests Playwright : clavier, tactile 390 x 844, 320 x 568, paysage 844 x 390, fin de tournée et sauvegarde abîmée
+- ✅ Tests Playwright : clavier, tactile 390 x 844, 320 x 568, paysage 844 x 390, audio local et mute, fin de tournée et sauvegarde abîmée
 - ✅ Audit axe-core sur l'accueil, la partie et le bilan en bureau et sur mobile
 - ✅ CI GitHub Actions : typecheck, Vitest, build, Playwright
-- ✅ Build single-file minifié Terser d'environ 928 Ko (251 Ko gzip)
+- ✅ Build single-file minifié Terser d'environ 943 Ko (255 Ko gzip) et 4 MP3 locaux (2,3 Mo)

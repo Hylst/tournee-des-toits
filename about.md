@@ -19,13 +19,14 @@ Le jeu se joue au clavier et à la souris sur ordinateur, et avec des commandes 
 - React 19, TypeScript 5.9 et Three.js 0.187
 - Vite 7 avec `vite-plugin-singlefile` et minification Terser
 - Tailwind CSS 4 pour la remise à zéro et les styles de base, complété par une feuille CSS dédiée
-- Audio 100 % Web Audio API, sans fichier son
+- Musiques, ambiance et fanfare générées localement avec Stable Audio 3, décodées en Web Audio
+- Effets sonores, moteur, glace, grind et vent synthétisés en Web Audio avec réverbération et compresseur maître
 - Graphismes 3D 100 % procéduraux, sans image externe
 - Tests Vitest et Playwright, audit axe-core, CI GitHub Actions
 
 ## Transparence
 
-Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et sons générés par IA.
+Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio.
 
 ## Contact
 

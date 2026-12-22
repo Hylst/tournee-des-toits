@@ -148,6 +148,7 @@ export class GameEngine {
       onRestart: () => this.restart(),
       onMute: () => this.toggleMute(),
       onTouch: (action, pressed) => this.setTouch(action, pressed),
+      onUi: (kind) => this.audio.ui(kind),
     });
 
     this.resetRun();
@@ -239,6 +240,9 @@ export class GameEngine {
         },
         get muted() {
           return engine.audio.muted;
+        },
+        get audio() {
+          return engine.audio.info();
         },
         get touch() {
           return { ...engine.touch };
@@ -341,6 +345,7 @@ export class GameEngine {
   // ===================================================================== ÉTATS
   private startFromTitle() {
     if (this.state !== 'TITLE_ORBIT') return;
+    this.audio.setFever(false);
     this.audio.init();
     this.audio.startMusic();
     this.ui.showHud();
@@ -349,6 +354,7 @@ export class GameEngine {
 
   private restart() {
     if (this.state === 'TITLE_ORBIT') return;
+    this.audio.setFever(false);
     this.audio.init();
     this.audio.startMusic();
     this.ui.hideResults();
@@ -490,6 +496,7 @@ export class GameEngine {
       { score: this.score, delivered: this.delivered, distanceKm: s.distance / 1000, bestCombo: this.bestMult, grinds: this.grinds, rolls: this.rolls, best: this.bestScore, newBest: isNew },
       rankFor(this.score),
     );
+    this.audio.playResults();
   }
 
   // ===================================================================== SIMULATION (pas fixe)

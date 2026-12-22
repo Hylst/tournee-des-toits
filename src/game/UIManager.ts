@@ -3,6 +3,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import type { ChimneyType, Vec3 } from './core';
+import type { UiSound } from './ProceduralAudioSynth';
 
 export type TouchAction = 'left' | 'right' | 'throttle' | 'brake' | 'drift' | 'jump' | 'gift' | 'snow';
 
@@ -150,7 +151,7 @@ const TEMPLATE = /* html */ `
     </div>
     <div class="t-touch-hint">Commandes tactiles à l'écran : pilotez, accélérez, sautez, lancez cadeaux et boules de neige.</div>
     <div class="t-hint">Appuyez sur ENTRÉE ou ESPACE pour démarrer</div>
-    <div class="t-credit">Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et sons générés par IA.</div>
+    <div class="t-credit">Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio.</div>
   </div>
 </div>
 
@@ -169,7 +170,7 @@ const TEMPLATE = /* html */ `
       <div><b id="resBest">0</b><span>Record</span></div>
     </div>
     <button class="btn-start" id="restartBtn" type="button"><span>Relancer instantanément</span></button>
-    <div class="res-credit">Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et sons générés par IA.</div>
+    <div class="res-credit">Création : Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes 3D et musiques générés par IA, effets sonores synthétisés en Web Audio.</div>
   </div>
 </div>
 `;
@@ -218,6 +219,7 @@ export class UIManager {
       onRestart: () => void;
       onMute: () => boolean;
       onTouch: (action: TouchAction, pressed: boolean) => void;
+      onUi?: (kind: UiSound) => void;
     },
   ) {
     const wrap = document.createElement('div');
@@ -267,10 +269,17 @@ export class UIManager {
     mk('toasts', 'toast', 4, this.toasts);
     mk('timePops', 'timepop', 4, this.timePops);
 
-    this.el('startBtn').addEventListener('click', () => this.handlers.onStart());
-    this.el('restartBtn').addEventListener('click', () => this.handlers.onRestart());
+    this.el('startBtn').addEventListener('click', () => {
+      this.handlers.onUi?.('start');
+      this.handlers.onStart();
+    });
+    this.el('restartBtn').addEventListener('click', () => {
+      this.handlers.onUi?.('confirm');
+      this.handlers.onRestart();
+    });
     this.muteBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      this.handlers.onUi?.('click');
       this.setMuteIcon(this.handlers.onMute());
       (e.currentTarget as HTMLElement).blur();
     });

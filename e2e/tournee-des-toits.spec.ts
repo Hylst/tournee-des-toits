@@ -8,7 +8,7 @@ test("accueil, credits et depart au clavier", async ({ page }) => {
   await expect(page.locator("h1")).toContainText("DES TOITS");
   await expect(page.locator(".t-sub")).toHaveText("DRIFT SUR NEIGE");
   await expect(page.getByText("Geoffroy Streit (Hylst)").first()).toBeVisible();
-  await expect(page.getByText("Graphismes 3D et sons générés par IA").first()).toBeVisible();
+  await expect(page.getByText("Graphismes 3D et musiques générés par IA").first()).toBeVisible();
   await expect(page.locator("#titleBest")).toContainText("RECORD");
 
   await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
@@ -166,6 +166,35 @@ test("paysage 844 x 390 : accueil et partie sans debordement", async ({ browser 
   expect(tracker.errors).toEqual([]);
   expect(tracker.external).toEqual([]);
   await context.close();
+});
+
+test("audio : musiques locales chargees, mode fichier et mute conserve", async ({ page }) => {
+  const tracker = await trackErrors(page);
+  const audioResponses: { url: string; status: number }[] = [];
+  page.on("response", (response) => {
+    if (/\/audio\/[^/]+\.mp3$/.test(response.url())) audioResponses.push({ url: response.url(), status: response.status() });
+  });
+  await page.goto("./?debug");
+  await page.getByRole("button", { name: "LANCER LES RÉACTEURS" }).click();
+  await waitForPlaying(page);
+  await expect.poll(async () => (await debugState(page)).audio.mode, { timeout: 20_000, intervals: [250, 500] }).toBe("file");
+  const state = await debugState(page);
+  expect(state.audio.loaded).toEqual(expect.arrayContaining(["normal", "fever", "ambience", "fanfare"]));
+  expect(state.audio.state).toBe("running");
+  const paths = audioResponses.filter((item) => item.status === 200).map((item) => new URL(item.url).pathname);
+  for (const name of ["nuit-polaire.mp3", "mode-feerie.mp3", "ambiance-hiver.mp3", "fanfare-victoire.mp3"]) {
+    expect(paths.some((path) => path.endsWith(`/audio/${name}`)), name).toBe(true);
+  }
+
+  await page.keyboard.press("KeyM");
+  await expect.poll(async () => (await debugState(page)).audio.muted, { timeout: 3_000 }).toBe(true);
+  const saved = await page.evaluate(() => localStorage.getItem("tournee-des-toits-v1"));
+  expect(JSON.parse(saved ?? "{}")).toMatchObject({ version: 1, muted: true });
+  await page.keyboard.press("KeyM");
+  await expect.poll(async () => (await debugState(page)).audio.muted, { timeout: 3_000 }).toBe(false);
+
+  expect(tracker.errors).toEqual([]);
+  expect(tracker.external).toEqual([]);
 });
 
 test("fin de tournee, record sauvegarde et sauvegarde abimee", async ({ page }) => {

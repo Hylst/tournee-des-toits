@@ -1,5 +1,13 @@
 # TODO de La Tournée des Toits
 
+## Audio 1.1.0 (22/12/2026)
+
+- [x] Quatre MP3 locaux générés avec Stable Audio 3 : Nuit polaire (62 s), Mode Féerie (54 s), Ambiance d'hiver (30 s), Fanfare de victoire (5,95 s).
+- [x] Boucles sans clic par fondu croisé, normalisation de loudness, MP3 128 kbps (96 kbps pour l'ambiance).
+- [x] Moteur, glace, grind et vent enrichis, réverbération à convolution, bus séparés et compresseur maître.
+- [x] Effets retravaillés, sons d'interface, fanfare de fin et repli musical synthétisé si un fichier manque.
+- [x] Test Playwright audio (chargement des quatre MP3, mode fichier, mute persistant), provenance dans `AUDIO-PROVENANCE.md`.
+
 ## Intégration 1.0.0 (22/12/2026)
 
 - [x] Archive `rooftop-delivery-arcade-specifications.zip` extraite, auditée et archivée dans `_archives/zip/done/`.
@@ -15,6 +23,6 @@
 ## Améliorations futures
 
 - [ ] Ajouter un mode sans fin ou un mode deux joueurs.
-- [ ] Proposer un réglage de sensibilité et un choix de musique.
+- [ ] Proposer un réglage de sensibilité, un volume séparé musique et effets, et un choix de musique.
 - [ ] Ajouter un classement local des cinq meilleurs scores.
 - [ ] Tester sur un iPhone et un Android réels, la vérification tactile actuelle étant simulée en navigateur.

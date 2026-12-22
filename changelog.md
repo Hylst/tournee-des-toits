@@ -1,5 +1,14 @@
 # Changelog de La Tournée des Toits
 
+## 1.1.0 (22/12/2026)
+
+- Refonte audio complète : thème principal Nuit polaire (synthwave de Noël 124 BPM, boucle 62 s), variante Mode Féerie (156 BPM, boucle 54 s), ambiance d'hiver en boucle (30 s) et fanfare de victoire, générés localement avec Stable Audio 3.
+- Bascule en fondu croisé entre les thèmes au mode Féerie, fondu de sortie à la fin de la tournée et fanfare sur le bilan.
+- Moteur à quatre couches, glace à deux couches, grind métallique, vent procédural, réverbération à convolution, bus séparés et compresseur limiteur maître.
+- Effets retravaillés : livraison, cheminées en feu, boules de neige, boosts, tonneaux, grappin, compte à rebours, alerte de chrono et sons d'interface.
+- Repli automatique sur une musique synthwave synthétisée en Web Audio si un MP3 manque ou ne se décode pas.
+- Build Terser single-file de 943 Ko (255 Ko gzip) et 4 MP3 locaux (2,3 Mo), test Playwright audio, provenance dans `AUDIO-PROVENANCE.md`.
+
 ## 1.0.0 (22/12/2026)
 
 - Première version publique sur games.hylst.fr.

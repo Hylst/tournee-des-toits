@@ -10,6 +10,11 @@ tournee-des-toits-game-development/
 │   └── tournee-des-toits.spec.ts
 ├── public/
 │   ├── apple-touch-icon.png
+│   ├── audio/
+│   │   ├── ambiance-hiver.mp3
+│   │   ├── fanfare-victoire.mp3
+│   │   ├── mode-feerie.mp3
+│   │   └── nuit-polaire.mp3
 │   ├── favicon.png
 │   ├── icon.webp
 │   └── og-image.png
@@ -42,6 +47,7 @@ tournee-des-toits-game-development/
 ├── tsconfig.json
 ├── vite.config.ts
 ├── vitest.config.mts
+├── AUDIO-PROVENANCE.md
 ├── README.md
 ├── about.md
 ├── changelog.md
@@ -62,7 +68,7 @@ tournee-des-toits-game-development/
 - `SleighModel.ts` : traîneau à réaction et Père Noël procéduraux.
 - `Atmosphere.ts` : ciel, lune, sol urbain, neige, lumières et environnement réfléchi.
 - `VFXAndCameraRig.ts` : caméra, secousses, speed lines, particules, débris, anneaux, grappin visuel.
-- `ProceduralAudioSynth.ts` : moteur, glace, grind, effets, clochettes et musique en Web Audio.
+- `ProceduralAudioSynth.ts` : bus et compresseur maître, réverbération à convolution, moteur, glace, grind, vent, effets, chargement des MP3 locaux, bascule Nuit polaire et Mode Féerie, fanfare et repli musical synthétisé en Web Audio.
 - `UIManager.ts` : HUD, écrans titre et bilan, commandes tactiles, radar, réticule, popups.
 - `GameEngine.ts` : boucle à pas fixe, entrées clavier, souris et tactiles, états, score, combo, mode Féerie, API de test `?debug`.
 - `App.tsx` : monte le moteur dans un repère `<main>` et affiche le repli WebGL.
