@@ -22,6 +22,7 @@ Le jeu se joue au clavier et à la souris sur ordinateur, et avec des commandes 
 - Musiques, ambiance et fanfare générées localement avec Stable Audio 3, décodées en Web Audio
 - Effets sonores, moteur, glace, grind et vent synthétisés en Web Audio avec réverbération et compresseur maître
 - Graphismes 3D 100 % procéduraux, sans image externe : aurores boréales, quartiers thématiques (marché de Noël, vieille ville, quais gelés), rennes spectraux en Mode Féerie
+- PWA installable et hors ligne après la première visite (service worker et precache du jeu), responsive jusqu'au paysage mobile
 - Tests Vitest et Playwright, audit axe-core, CI GitHub Actions
 
 ## Transparence

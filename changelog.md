@@ -1,5 +1,13 @@
 # Changelog de La Tournée des Toits
 
+## 2.5.0 (24/12/2026)
+
+- PWA installable : manifeste (icones 192, 512 et maskable), service worker genere au build qui precache le jeu complet (HTML, icones, cinq MP3), nom de cache derive du contenu et purge des anciens caches a l'activation.
+- Mode hors ligne : apres une premiere visite en ligne, le jeu se relance sans reseau depuis le cache du service worker.
+- Confort mobile : zones sures env(safe-area-inset-*) sur les commandes, le HUD et les panneaux, hauteurs 100dvh/94dvh/88dvh avec repli vh.
+- Tests : 79 tests Vitest (dont 4 sur le manifeste et le service worker) et 26 E2E Playwright (PWA hors ligne, matrice 360x640, 412x915, 768x1024, 844x390, 915x412, 1280x720, 1920x1080 avec commandes tactiles dans l'ecran).
+- Image Open Graph et icones PWA generees depuis le visuel du jeu, aucune ressource externe.
+
 ## 2.4.2 (22/12/2026)
 
 - Correction de l'ascenseur horizontal du titre : padding horizontal élargi et débordement masqué sur les conteneurs défilants (titre, carnet, réglages, pause, bilan).

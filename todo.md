@@ -1,5 +1,14 @@
 # TODO de La Tournée des Toits
 
+## PWA et confort mobile 2.5.0 (24/12/2026)
+
+- [x] Manifeste PWA, icones 192/512/maskable et metadonnees iOS/Android.
+- [x] Service worker genere au build, precache HTML, icones et cinq MP3, purge des anciens caches.
+- [x] Test Playwright du hors ligne : rechargement en mode avion simule et partie lancee avec les cinq musiques.
+- [x] Zones sures et unites dvh sur titre, panneaux, HUD et commandes tactiles.
+- [x] Matrice responsive 360x640, 412x915, 768x1024, 844x390, 915x412, 1280x720, 1920x1080 sans debordement.
+- [ ] Validation sur smartphone Android reel (installation PWA, mode avion, rotation, tactile).
+
 ## Correction affichage 2.4.2 (22/12/2026)
 
 - [x] Ascenseur horizontal du titre supprimé, conteneurs défilants en overflow-x hidden.

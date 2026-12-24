@@ -1,5 +1,13 @@
 # Fonctionnalités de La Tournée des Toits
 
+## Version 2.5.0
+
+- ✅ PWA : manifeste, icones 192/512/maskable, service worker avec precache du jeu et des cinq MP3, hors ligne apres premiere visite.
+- ✅ Mise a jour propre : cache versionne par hash du build, ancien cache purge a l'activation sans rechargement force.
+- ✅ Responsive et zones sures : safe-area-inset sur commandes, HUD et panneaux, unites dvh avec repli vh.
+- ✅ Tests PWA et responsive : 79 tests Vitest et 26 E2E Playwright, matrice mobile et paysage jusqu'a 1920 x 1080.
+- ✅ Zero ressource externe, aucun changement de gameplay ni de sauvegarde (v3 inchangee).
+
 ## Version 2.4.2
 
 ### Correction d'affichage

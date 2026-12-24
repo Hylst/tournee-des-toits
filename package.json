@@ -1,13 +1,13 @@
 {
   "name": "tournee-des-toits",
   "private": true,
-  "version": "2.4.2",
+  "version": "2.5.0",
   "description": "La Tournée des Toits : drift sur neige et livraisons du Père Noël sur les toits.",
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-sw.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
