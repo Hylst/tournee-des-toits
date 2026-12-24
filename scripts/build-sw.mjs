@@ -56,7 +56,7 @@ self.addEventListener('fetch', (event) => {
         return await fetch(request);
       } catch {
         const cache = await caches.open(CACHE_NAME);
-        const fallback = await cache.match(scopeUrl('index.html'));
+        const fallback = await cache.match(scopeUrl('index.html'), { ignoreSearch: true, ignoreVary: true });
         return fallback || new Response('Hors ligne', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       }
     })());
@@ -65,7 +65,7 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(request, { ignoreSearch: true });
+    const cached = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
     if (cached) return cached;
     try {
       const response = await fetch(request);
